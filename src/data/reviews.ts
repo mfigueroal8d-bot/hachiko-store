@@ -1,0 +1,105 @@
+import { Review, OutfitLook } from '@/types';
+
+export const REVIEWS: Review[] = [
+  {
+    id: 'rev-1',
+    author: 'Sofía S.',
+    rating: 5,
+    date: 'Hace 3 días',
+    comment: 'Me encantó el corset imperial, normalmente los corsets no se me ajustan bien al busto, pero este era súper cómodo, las varillas no lastiman y la calidad de la tela es otro nivel. ¡Llegó en 24 hrs a Las Condes!',
+    productName: 'Corset Imperial Velvet',
+    verified: true,
+    photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'rev-2',
+    author: 'Camila V.',
+    rating: 5,
+    date: 'Hace 1 semana',
+    comment: 'Los zapatos de cuero superaron todas mis expectativas. El detalle de zebra y el tono wine es elegantísimo. Fui a un matrimonio y bailé toda la noche sin dolor de pies.',
+    productName: 'Zapatos Slingback 100% Cuero',
+    verified: true,
+    photoUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'rev-3',
+    author: 'Ignacia R.',
+    rating: 5,
+    date: 'Hace 2 semanas',
+    comment: 'El top Vivienne en rosado es un sueño hecho realidad. Lo usé para mi cumpleaños y todas mis amigas me preguntaron de dónde era. Pagué en 3 cuotas con Mercado Pago súper rápido.',
+    productName: 'Top Vivienne Lazos',
+    verified: true,
+    photoUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=500&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'rev-4',
+    author: 'Valentina M.',
+    rating: 5,
+    date: 'Hace 3 semanas',
+    comment: 'El enterizo Scarlet me hizo sentir una diosa en la playa de Maitencillo. La faja interior modela increíble. 1000% recomendada la tienda Hachiko!',
+    productName: 'Enterizo Halter Scarlet',
+    verified: true,
+    photoUrl: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=500&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'rev-5',
+    author: 'Daniela G.',
+    rating: 5,
+    date: 'Hace 1 mes',
+    comment: 'Excelente atención post-venta por WhatsApp y el packaging viene con un aroma delicioso y bolsa reutilizable. Se nota el cariño de Daniela Durán en cada detalle.',
+    productName: 'Vestido Gala Rouge',
+    verified: true,
+    photoUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=500&auto=format&fit=crop&q=80',
+  },
+];
+
+export const OUTFIT_INSPOS: OutfitLook[] = [
+  {
+    id: 'outfit-1',
+    image: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&auto=format&fit=crop&q=80',
+    title: 'Sunday Brunch Chic',
+    author: '@valentinastyle',
+    taggedProduct: {
+      productId: 'hachiko-01',
+      name: 'TOP VIVIENNE LAZOS - ROSADO',
+      price: 26990,
+      position: { top: 45, left: 52 },
+    },
+  },
+  {
+    id: 'outfit-2',
+    image: 'https://images.unsplash.com/photo-1550614000-4895a10e1bfd?w=800&auto=format&fit=crop&q=80',
+    title: 'Night Out Party',
+    author: '@antonia_outfits',
+    taggedProduct: {
+      productId: 'hachiko-02',
+      name: 'CORSET IMPERIAL VELVET - AZUL',
+      price: 34990,
+      position: { top: 50, left: 48 },
+    },
+  },
+  {
+    id: 'outfit-3',
+    image: 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?w=800&auto=format&fit=crop&q=80',
+    title: 'Gala & Golden Hour',
+    author: '@fernandagomez',
+    taggedProduct: {
+      productId: 'hachiko-03',
+      name: 'VESTIDO GALA ROUGE ASIMÉTRICO',
+      price: 49990,
+      position: { top: 58, left: 45 },
+    },
+  },
+  {
+    id: 'outfit-4',
+    image: 'https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=800&auto=format&fit=crop&q=80',
+    title: 'Street Style Chile',
+    author: '@conivalenzuela',
+    taggedProduct: {
+      productId: 'hachiko-06',
+      name: 'SLINGBACK 100% CUERO ZEBRA & WINE',
+      price: 69990,
+      position: { top: 65, left: 55 },
+    },
+  },
+];

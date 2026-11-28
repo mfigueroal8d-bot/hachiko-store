@@ -1,0 +1,183 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { PRODUCTS } from '@/data/products';
+import { CHILE_REGIONS, FREE_SHIPPING_THRESHOLD } from '@/data/chile-regions';
+import { createCheckoutPreference } from '@/lib/mercadopago';
+import { saveOrder } from '@/lib/orders';
+import { Order, CartItem, CustomerDetails } from '@/types';
+import { validateRUT } from '@/lib/formatters';
+import { rateLimit } from '@/lib/security/rateLimit';
+import { sanitizeString, sanitizeEmail, sanitizePhone } from '@/lib/security/sanitize';
+
+export async function POST(req: NextRequest) {
+  try {
+    // 1. RATE LIMITING: Max 10 checkout attempts per minute per IP
+    const limiter = rateLimit(req, 10, 60000);
+    if (!limiter.success) {
+      return NextResponse.json(
+        { error: 'Demasiadas solicitudes. Por favor espera un momento antes de reintentar.' },
+        { status: 429 }
+      );
+    }
+
+    const body = await req.json();
+    const rawCustomer = body.customer as CustomerDetails;
+    const rawItems = body.items as {
+      productId: string;
+      selectedSize: string;
+      selectedColorName: string;
+      quantity: number;
+    }[];
+    const rawDiscountCode = body.discountCode as string | undefined;
+
+    // 2. INPUT VALIDATION & SANITIZATION
+    if (!rawItems || !Array.isArray(rawItems) || rawItems.length === 0) {
+      return NextResponse.json({ error: 'Tu bolsa de compras está vacía.' }, { status: 400 });
+    }
+
+    // Limit cart items count to prevent payload bombs
+    if (rawItems.length > 25) {
+      return NextResponse.json({ error: 'Límite de prendas por pedido excedido.' }, { status: 400 });
+    }
+
+    if (!rawCustomer) {
+      return NextResponse.json({ error: 'Faltan los datos de la clienta.' }, { status: 400 });
+    }
+
+    // Sanitize customer details safely
+    let sanitizedEmail = '';
+    let sanitizedPhone = '';
+    try {
+      sanitizedEmail = sanitizeEmail(rawCustomer.email);
+      sanitizedPhone = sanitizePhone(rawCustomer.phone);
+    } catch (err: any) {
+      return NextResponse.json({ error: err.message || 'Datos de contacto inválidos.' }, { status: 400 });
+    }
+
+    const customer: CustomerDetails = {
+      firstName: sanitizeString(rawCustomer.firstName, 50),
+      lastName: sanitizeString(rawCustomer.lastName, 50),
+      email: sanitizedEmail,
+      phone: sanitizedPhone,
+      rut: sanitizeString(rawCustomer.rut, 20),
+      address: sanitizeString(rawCustomer.address, 120),
+      apartment: sanitizeString(rawCustomer.apartment || '', 40),
+      region: sanitizeString(rawCustomer.region, 80),
+      commune: sanitizeString(rawCustomer.commune, 60),
+      notes: sanitizeString(rawCustomer.notes || '', 200),
+    };
+
+    if (!customer.firstName || !customer.lastName || !customer.address) {
+      return NextResponse.json({ error: 'Por favor completa todos los campos de envío obligatorios.' }, { status: 400 });
+    }
+
+    // 3. CHILEAN RUT VERIFICATION (Modulo 11)
+    if (!validateRUT(customer.rut)) {
+      return NextResponse.json({ error: 'El RUT chileno ingresado no es válido.' }, { status: 400 });
+    }
+
+    // 4. SERVER-SIDE PRICE RE-CALCULATION (Anti-Tampering)
+    const validatedCartItems: CartItem[] = [];
+    let subtotal = 0;
+
+    for (const item of rawItems) {
+      const realProduct = PRODUCTS.find((p) => p.id === item.productId);
+      if (!realProduct) {
+        return NextResponse.json({ error: `La prenda seleccionada no existe en catálogo.` }, { status: 404 });
+      }
+
+      // Enforce safe quantity limits between 1 and 10
+      const safeQuantity = Math.min(10, Math.max(1, Math.floor(Number(item.quantity) || 1)));
+
+      const color =
+        realProduct.colors.find((c) => c.name === item.selectedColorName) || realProduct.colors[0];
+
+      const safeSize = sanitizeString(item.selectedSize, 10) || realProduct.sizes[0];
+
+      const validItem: CartItem = {
+        id: `${realProduct.id}-${safeSize}-${color.name}`,
+        productId: realProduct.id,
+        product: realProduct,
+        selectedSize: safeSize,
+        selectedColor: color,
+        quantity: safeQuantity,
+        price: realProduct.price, // Immutable price from server
+      };
+
+      validatedCartItems.push(validItem);
+      subtotal += validItem.price * validItem.quantity;
+    }
+
+    // 5. REGION & SHIPPING COST CALCULATION
+    const regionObj = CHILE_REGIONS.find((r) => r.name === customer.region || r.id === customer.region);
+    let shippingCost = regionObj ? regionObj.baseShippingCost : 3990;
+    if (subtotal >= FREE_SHIPPING_THRESHOLD) {
+      shippingCost = 0; // Envío Gratis sobre $60.000
+    }
+
+    // 6. PROMO CODE DISCOUNT (HACHIKO10 -> 10% OFF)
+    let discount = 0;
+    const cleanCoupon = sanitizeString(rawDiscountCode || '', 20).toUpperCase();
+    if (cleanCoupon === 'HACHIKO10') {
+      discount = Math.round(subtotal * 0.1);
+    }
+
+    const total = Math.max(0, subtotal + shippingCost - discount);
+
+    const orderId = `order_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const orderNumber = `HACH-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const order: Order = {
+      id: orderId,
+      orderNumber,
+      date: new Date().toISOString(),
+      items: validatedCartItems,
+      subtotal,
+      shippingCost,
+      discount,
+      total,
+      customer,
+      status: 'pending',
+      paymentMethod: 'mercadopago',
+    };
+
+    saveOrder(order);
+
+    // Host & Base URL
+    const host = req.headers.get('host') || 'localhost:3000';
+    const protocol = host.includes('localhost') ? 'http' : 'https';
+    const baseUrl = `${protocol}://${host}`;
+
+    // Create Mercado Pago Preference
+    const prefResult = await createCheckoutPreference({
+      orderId,
+      orderNumber,
+      items: validatedCartItems,
+      shippingCost,
+      discount,
+      customer,
+      baseUrl,
+    });
+
+    order.preferenceId = prefResult.preferenceId;
+    if (prefResult.isSimulated) {
+      order.paymentMethod = 'simulated';
+    }
+    saveOrder(order);
+
+    return NextResponse.json({
+      success: true,
+      orderId,
+      orderNumber,
+      preferenceId: prefResult.preferenceId,
+      initPoint: prefResult.initPoint,
+      sandboxInitPoint: prefResult.sandboxInitPoint,
+      isSimulated: prefResult.isSimulated,
+    });
+  } catch (error: any) {
+    console.error('Security error during checkout:', error);
+    return NextResponse.json(
+      { error: error.message || 'Error de procesamiento seguro.' },
+      { status: 500 }
+    );
+  }
+}
