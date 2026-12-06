@@ -3,8 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import { useSiteTexts } from '@/context/SiteTextsContext';
 
 export function HeroBanner() {
+  const t = useSiteTexts();
+
   return (
     <div className="relative bg-black text-white overflow-hidden">
       {/* Background Editorial Image */}
@@ -21,19 +24,17 @@ export function HeroBanner() {
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-28 sm:py-36 lg:py-44 min-h-[85vh] flex flex-col justify-end">
         <div className="max-w-2xl">
-          {/* Ultra Minimalist Editorial Collection Tag (No clunky box) */}
           <p className="text-xs uppercase tracking-[0.25em] text-surface-300 font-semibold mb-4">
-            Colección 2026 — By Daniela Durán
+            {t.heroTag}
           </p>
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-serif font-light tracking-tight leading-[1.05] mb-6">
-            Statement Wear, <br />
-            <span className="italic font-normal">Hecho en Chile.</span>
+            {t.heroTitleLine1} <br />
+            <span className="italic font-normal">{t.heroTitleLine2}</span>
           </h1>
 
           <p className="text-sm sm:text-base text-surface-200 font-light leading-relaxed mb-8 max-w-lg">
-            Prendas de autor diseñadas para empoderar tu silueta con elegancia atemporal.
-            Corsets estructurados, vestidos drapeados y calzado en 100% cuero legítimo.
+            {t.heroSubtitle}
           </p>
 
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
@@ -41,19 +42,18 @@ export function HeroBanner() {
               href="#catalogo"
               className="inline-flex items-center justify-center px-8 py-4 bg-white text-black font-bold text-xs uppercase tracking-widest hover:bg-surface-100 transition-all duration-200 group shadow-lg"
             >
-              <span>Ver Colección</span>
+              <span>{t.heroPrimaryCta}</span>
               <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
             </Link>
 
             <Link
-              href="#tops-corsets"
+              href="#catalogo"
               className="inline-flex items-center justify-center px-8 py-4 bg-transparent text-white border border-white/40 font-bold text-xs uppercase tracking-widest hover:bg-white/10 backdrop-blur-sm transition-all duration-200"
             >
-              <span>Tops & Corsets</span>
+              <span>{t.heroSecondaryCta}</span>
             </Link>
           </div>
 
-          {/* Social Proof Mini Bar */}
           <div className="mt-12 pt-6 border-t border-white/15 flex items-center gap-6 text-xs text-surface-300">
             <div>
               <span className="font-bold text-white text-base">★ 4.9/5</span>
@@ -61,8 +61,8 @@ export function HeroBanner() {
             </div>
             <div className="h-6 w-px bg-white/20" />
             <div>
-              <span className="font-bold text-white text-base">100% Cuero</span>
-              <p className="text-[11px] text-surface-400">Y confección ética local</p>
+              <span className="font-bold text-white text-base">Blue Express</span>
+              <p className="text-[11px] text-surface-400">Envíos a todo Chile</p>
             </div>
             <div className="h-6 w-px bg-white/20" />
             <div>

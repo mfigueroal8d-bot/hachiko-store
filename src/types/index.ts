@@ -82,3 +82,29 @@ export interface OutfitLook {
     position: { top: number; left: number };
   };
 }
+
+export interface SiteTexts {
+  announcements: string[];
+  heroTag: string;
+  heroTitleLine1: string;
+  heroTitleLine2: string;
+  heroSubtitle: string;
+  heroPrimaryCta: string;
+  heroSecondaryCta: string;
+  marqueeItems: string[];
+  catalogTag: string;
+  catalogTitle: string;
+  catalogSubtitle: string;
+  storyTitleLine1: string;
+  storyTitleLine2: string;
+  storyParagraph: string;
+  storyPhotoCaption: string;
+  storySignature: string;
+  promoTitle: string;
+  promoSubtitle: string;
+  promoButtonText: string;
+  promoDismissText: string;
+  footerDescription: string;
+  whatsappNumber: string;
+  instagramUrl: string;
+}

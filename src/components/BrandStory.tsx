@@ -3,8 +3,10 @@
 import React from 'react';
 import Image from 'next/image';
 import { Heart, Feather } from 'lucide-react';
+import { useSiteTexts } from '@/context/SiteTextsContext';
 
 export function BrandStory() {
+  const t = useSiteTexts();
   return (
     <section id="nosotros" className="py-24 sm:py-32 bg-black text-white relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -20,7 +22,7 @@ export function BrandStory() {
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
             <div className="absolute bottom-6 left-6 right-6 p-4">
               <p className="text-sm font-serif text-white/95 leading-snug">
-                Prendas creadas a mano por artesanas chilenas con amor y dedicación.
+                {t.storyPhotoCaption}
               </p>
             </div>
           </div>
@@ -29,17 +31,15 @@ export function BrandStory() {
           <div className="space-y-8">
             <div>
               <h2 className="text-3xl sm:text-5xl font-serif font-light leading-tight">
-                ¿Qué es Hachiko? <br />
+                {t.storyTitleLine1} <br />
                 <span className="italic font-normal text-surface-200">
-                  Moda de autor hecha para ti.
+                  {t.storyTitleLine2}
                 </span>
               </h2>
             </div>
 
             <p className="text-sm sm:text-base text-surface-300 leading-relaxed font-light">
-              Nacimos para desafiar la producción masiva creando piezas únicas que celebran tu figura
-              y te hacen sentir segura y radiante. Cada corset estructurado, vestido drapeado y calzado
-              en cuero legítimo es ideado y confeccionado en Chile con la más alta dedicación.
+              {t.storyParagraph}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
@@ -69,7 +69,7 @@ export function BrandStory() {
                 <Image src="/logo-white.png" alt="HACHIKO Firma" fill className="object-contain" />
               </div>
               <p className="text-xs text-surface-400 mt-2 font-serif italic">
-                Daniela Durán — Directora Creativa & Fundadora
+                {t.storySignature}
               </p>
             </div>
           </div>

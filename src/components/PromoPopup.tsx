@@ -3,8 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { X, Sparkles, Check, ArrowRight } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useSiteTexts } from '@/context/SiteTextsContext';
 
 export function PromoPopup() {
+  const t = useSiteTexts();
   const [isOpen, setIsOpen] = useState(false);
   const [hasCopied, setHasCopied] = useState(false);
   const { applyDiscountCode } = useCart();
@@ -55,14 +57,11 @@ export function PromoPopup() {
         </div>
 
         <h3 className="text-2xl sm:text-3xl font-serif text-black font-medium mb-3">
-          Un regalo especial para tu primera compra
+          {t.promoTitle}
         </h3>
 
         <p className="text-xs sm:text-sm text-surface-600 mb-6 leading-relaxed font-light">
-          Queremos que vivas la experiencia Hachiko con un <strong>10% OFF</strong> en toda la tienda usando el cupón{' '}
-          <span className="font-mono bg-surface-100 px-2.5 py-1 rounded-full font-bold text-black">
-            HACHIKO10
-          </span>
+          {t.promoSubtitle}
         </p>
 
         {hasCopied ? (
@@ -75,7 +74,7 @@ export function PromoPopup() {
             onClick={handleClaim}
             className="w-full py-4 bg-black text-white hover:bg-red-600 text-xs font-bold uppercase tracking-widest rounded-full transition flex items-center justify-center gap-2 shadow-lg"
           >
-            <span>LO QUIERO</span>
+            <span>{t.promoButtonText}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         )}
@@ -85,7 +84,7 @@ export function PromoPopup() {
             onClick={handleDismiss}
             className="text-xs text-surface-400 hover:text-surface-700 tracking-wider transition underline"
           >
-            No bb, me lo pierdo.
+            {t.promoDismissText}
           </button>
         </div>
       </div>

@@ -5,8 +5,10 @@ import { PRODUCTS as DEFAULT_PRODUCTS, CATEGORIES as DEFAULT_CATEGORIES } from '
 import { Product } from '@/types';
 import { ProductCard } from './ProductCard';
 import { SlidersHorizontal } from 'lucide-react';
+import { useSiteTexts } from '@/context/SiteTextsContext';
 
 export function ProductGrid() {
+  const t = useSiteTexts();
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
   const [categories, setCategories] = useState<{ id: string; label: string }[]>(DEFAULT_CATEGORIES);
   const [selectedCategory, setSelectedCategory] = useState('todos');
@@ -41,13 +43,13 @@ export function ProductGrid() {
       {/* Humanized Warm Header */}
       <div className="text-center max-w-xl mx-auto mb-14">
         <span className="text-xs uppercase tracking-[0.2em] text-red-600 font-bold">
-          Diseño Exclusivo
+          {t.catalogTag}
         </span>
         <h2 className="text-3xl sm:text-4xl font-serif font-light text-black mt-2 mb-3">
-          Prendas de Temporada
+          {t.catalogTitle}
         </h2>
         <p className="text-xs sm:text-sm text-surface-500 font-normal leading-relaxed">
-          Siluetas que favorecen y abrazan tu figura con elegancia y calce perfecto.
+          {t.catalogSubtitle}
         </p>
       </div>
 

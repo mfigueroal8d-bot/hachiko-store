@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { CartProvider } from '@/context/CartContext';
+import { SiteTextsProvider } from '@/context/SiteTextsContext';
 import { AnnouncementBar } from '@/components/AnnouncementBar';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
@@ -43,17 +44,19 @@ export default function RootLayout({
   return (
     <html lang="es" className="scroll-smooth">
       <body className="bg-white text-black min-h-screen flex flex-col antialiased selection:bg-red-600 selection:text-white">
-        <CartProvider>
-          <AdminAccessListener />
-          <AnnouncementBar />
-          <Header />
-          <main className="flex-1">{children}</main>
-          <Footer />
-          <CartDrawer />
-          <ProductQuickViewModal />
-          <PromoPopup />
-          <ToastContainer />
-        </CartProvider>
+        <SiteTextsProvider>
+          <CartProvider>
+            <AdminAccessListener />
+            <AnnouncementBar />
+            <Header />
+            <main className="flex-1">{children}</main>
+            <Footer />
+            <CartDrawer />
+            <ProductQuickViewModal />
+            <PromoPopup />
+            <ToastContainer />
+          </CartProvider>
+        </SiteTextsProvider>
       </body>
     </html>
   );

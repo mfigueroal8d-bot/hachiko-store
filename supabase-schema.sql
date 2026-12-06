@@ -262,3 +262,28 @@ INSERT INTO products (id, name, slug, price, original_price, category, category_
   FALSE, TRUE, TRUE, 4.9, 421, 'Diseño Exclusivo Hachiko'
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- 10. TEXTOS DEL SITIO (CMS)
+CREATE TABLE IF NOT EXISTS site_texts (
+  id TEXT PRIMARY KEY,
+  data JSONB NOT NULL DEFAULT '{}',
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+DROP TRIGGER IF EXISTS trg_site_texts_updated ON site_texts;
+CREATE TRIGGER trg_site_texts_updated
+  BEFORE UPDATE ON site_texts
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+ALTER TABLE site_texts ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public can read site texts" ON site_texts;
+CREATE POLICY "Public can read site texts"
+  ON site_texts FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Service role full access site texts" ON site_texts;
+CREATE POLICY "Service role full access site texts"
+  ON site_texts FOR ALL
+  USING (auth.role() = 'service_role')
+  WITH CHECK (auth.role() = 'service_role');

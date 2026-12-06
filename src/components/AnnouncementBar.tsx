@@ -2,28 +2,33 @@
 
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Truck, CreditCard, Sparkles } from 'lucide-react';
+import { useSiteTexts } from '@/context/SiteTextsContext';
 
-const ANNOUNCEMENTS = [
-  { text: 'ENVÍOS SOLO POR BLUE EXPRESS A TODO CHILE • GRATIS SOBRE $60.000', icon: Truck },
-  { text: 'PAGO SEGURO CON MERCADO PAGO • HASTA 6 CUOTAS SIN INTERÉS', icon: CreditCard },
-  { text: 'NUEVA COLECCIÓN HACHIKO • BY DANIELA DURÁN', icon: Sparkles },
-  { text: 'CAMBIOS Y DEVOLUCIONES HASTA 30 DÍAS', icon: Truck },
-];
+const ICONS = [Truck, CreditCard, Sparkles, Truck];
 
 export function AnnouncementBar() {
+  const { announcements } = useSiteTexts();
   const [current, setCurrent] = useState(0);
 
+  const list = announcements.length > 0 ? announcements : ['HACHIKO — BY DANIELA DURÁN'];
+
   useEffect(() => {
+    setCurrent(0);
+  }, [list.length]);
+
+  useEffect(() => {
+    if (list.length <= 1) return;
     const timer = setInterval(() => {
-      setCurrent((prev) => (prev + 1) % ANNOUNCEMENTS.length);
+      setCurrent((prev) => (prev + 1) % list.length);
     }, 4500);
     return () => clearInterval(timer);
-  }, []);
+  }, [list.length]);
 
-  const prev = () => setCurrent((c) => (c === 0 ? ANNOUNCEMENTS.length - 1 : c - 1));
-  const next = () => setCurrent((c) => (c + 1) % ANNOUNCEMENTS.length);
+  const safeIndex = current % list.length;
+  const prev = () => setCurrent((c) => (c === 0 ? list.length - 1 : c - 1));
+  const next = () => setCurrent((c) => (c + 1) % list.length);
 
-  const CurrentIcon = ANNOUNCEMENTS[current].icon;
+  const CurrentIcon = ICONS[safeIndex % ICONS.length];
 
   return (
     <div className="bg-black text-white text-[11px] uppercase tracking-widest py-2.5 px-4 relative z-50 border-b border-surface-900 select-none font-medium">
@@ -38,7 +43,7 @@ export function AnnouncementBar() {
 
         <div className="flex items-center gap-2 text-center transition-all duration-300">
           <CurrentIcon className="w-3.5 h-3.5 text-red-500 hidden sm:inline" />
-          <span>{ANNOUNCEMENTS[current].text}</span>
+          <span>{list[safeIndex]}</span>
         </div>
 
         <button

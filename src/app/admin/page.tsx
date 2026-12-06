@@ -3,8 +3,9 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Order, Product } from '@/types';
+import { Order, Product, SiteTexts } from '@/types';
 import { formatCLP } from '@/lib/formatters';
+import { useSiteTexts, useRefreshSiteTexts } from '@/context/SiteTextsContext';
 import {
   ArrowLeft,
   RefreshCw,
@@ -24,6 +25,8 @@ import {
   Database,
   Check,
   Truck,
+  FileText,
+  RotateCcw,
 } from 'lucide-react';
 
 interface CategoryItem {
@@ -44,7 +47,12 @@ export default function AdminPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'products' | 'categories' | 'payments'>('products');
+  const [activeTab, setActiveTab] = useState<'orders' | 'products' | 'categories' | 'texts' | 'payments'>('products');
+  const defaultSiteTexts = useSiteTexts();
+  const refreshGlobalSiteTexts = useRefreshSiteTexts();
+  const [siteTextsForm, setSiteTextsForm] = useState<SiteTexts>(defaultSiteTexts);
+  const [isSavingTexts, setIsSavingTexts] = useState(false);
+  const [textsFeedback, setTextsFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus>({
     supabaseConnected: false,
     mercadoPagoConnected: false,
@@ -148,6 +156,16 @@ export default function AdminPage() {
       .finally(() => setIsProductsLoading(false));
   }, []);
 
+  // Fetch site texts
+  const fetchSiteTexts = useCallback(() => {
+    fetch('/api/admin/site-texts')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.texts) setSiteTextsForm(data.texts);
+      })
+      .catch(console.error);
+  }, []);
+
   // Check session on mount
   useEffect(() => {
     fetch('/api/admin/auth')
@@ -157,11 +175,12 @@ export default function AdminPage() {
           setIsAuthenticated(true);
           fetchOrders();
           fetchProductsAndCategories();
+          fetchSiteTexts();
         }
       })
       .catch(console.error)
       .finally(() => setIsCheckingAuth(false));
-  }, [fetchOrders, fetchProductsAndCategories]);
+  }, [fetchOrders, fetchProductsAndCategories, fetchSiteTexts]);
 
   // Handle login
   const handleLogin = async (e: React.FormEvent) => {
@@ -180,6 +199,7 @@ export default function AdminPage() {
         setLoginPassword('');
         fetchOrders();
         fetchProductsAndCategories();
+        fetchSiteTexts();
       } else {
         setLoginError(data.error || 'Contraseña incorrecta.');
       }
@@ -463,6 +483,52 @@ export default function AdminPage() {
     }
   };
 
+  // Save Site Texts
+  const handleSaveSiteTexts = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingTexts(true);
+    setTextsFeedback(null);
+    try {
+      const res = await fetch('/api/admin/site-texts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texts: siteTextsForm }),
+      });
+      const data = await res.json();
+      if (res.ok && data.texts) {
+        setSiteTextsForm(data.texts);
+        refreshGlobalSiteTexts();
+        setTextsFeedback({ text: 'Textos guardados y publicados en la tienda.' });
+        setTimeout(() => setTextsFeedback(null), 4000);
+      } else {
+        setTextsFeedback({ text: data.error || 'Error al guardar textos', isError: true });
+      }
+    } catch {
+      setTextsFeedback({ text: 'Error de conexión al guardar textos', isError: true });
+    } finally {
+      setIsSavingTexts(false);
+    }
+  };
+
+  const handleResetSiteTexts = async () => {
+    if (!confirm('¿Restaurar todos los textos de la tienda a sus valores originales?')) return;
+    setIsSavingTexts(true);
+    try {
+      const res = await fetch('/api/admin/site-texts', { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok && data.texts) {
+        setSiteTextsForm(data.texts);
+        refreshGlobalSiteTexts();
+        setTextsFeedback({ text: 'Textos restaurados a valores originales.' });
+        setTimeout(() => setTextsFeedback(null), 4000);
+      }
+    } catch {
+      setTextsFeedback({ text: 'Error al restaurar textos', isError: true });
+    } finally {
+      setIsSavingTexts(false);
+    }
+  };
+
   // Delete category
   const handleDeleteCategory = async (id: string, label: string) => {
     if (!confirm(`¿Eliminar la categoría "${label}"?`)) return;
@@ -638,6 +704,16 @@ export default function AdminPage() {
         >
           <Package className="w-4 h-4" />
           <span>Pedidos & Ventas ({orders.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('texts')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition whitespace-nowrap ${
+            activeTab === 'texts' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>Textos del Sitio</span>
         </button>
 
         <button
@@ -1076,7 +1152,341 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 4: CONNECTIONS & PAYMENTS */}
+      {/* TAB 4: SITE TEXTS EDITOR */}
+      {activeTab === 'texts' && (
+        <form onSubmit={handleSaveSiteTexts} className="space-y-8 animate-fade-in max-w-4xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-serif font-bold text-black">Editor de Textos de la Tienda</h2>
+              <p className="text-xs text-surface-500 mt-0.5">
+                Edita titulares, anuncios, historia de marca, popup de bienvenida y datos de contacto en vivo.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetSiteTexts}
+                disabled={isSavingTexts}
+                className="px-4 py-2.5 bg-surface-100 hover:bg-surface-200 text-surface-700 text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-1.5 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Restaurar</span>
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingTexts}
+                className="px-6 py-2.5 bg-black hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider rounded-full transition shadow-md disabled:opacity-50"
+              >
+                {isSavingTexts ? 'Guardando...' : 'Guardar Textos'}
+              </button>
+            </div>
+          </div>
+
+          {textsFeedback && (
+            <div
+              className={`p-4 rounded-2xl text-xs font-semibold flex items-center gap-2 ${
+                textsFeedback.isError
+                  ? 'bg-red-50 text-red-700'
+                  : 'bg-black text-white'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4 text-red-500 flex-shrink-0" />
+              <span>{textsFeedback.text}</span>
+            </div>
+          )}
+
+          {/* 1. Hero Banner */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
+            <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
+              1. Portada Principal (Hero)
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Etiqueta superior</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.heroTag}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroTag: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-black uppercase tracking-wider mb-1">Botón 1</label>
+                  <input
+                    type="text"
+                    value={siteTextsForm.heroPrimaryCta}
+                    onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroPrimaryCta: e.target.value })}
+                    className="w-full px-3 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-black uppercase tracking-wider mb-1">Botón 2</label>
+                  <input
+                    type="text"
+                    value={siteTextsForm.heroSecondaryCta}
+                    onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroSecondaryCta: e.target.value })}
+                    className="w-full px-3 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Título Línea 1</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.heroTitleLine1}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroTitleLine1: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Título Línea 2 (Cursiva)</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.heroTitleLine2}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroTitleLine2: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">Subtítulo descriptivo</label>
+              <textarea
+                rows={2}
+                value={siteTextsForm.heroSubtitle}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroSubtitle: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+              />
+            </div>
+          </div>
+
+          {/* 2. Barra superior y cinta animada */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-5 text-xs">
+            <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
+              2. Barra de Anuncios & Cinta Animada
+            </h3>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">
+                Anuncios superiores rotativos (uno por línea)
+              </label>
+              <textarea
+                rows={4}
+                value={siteTextsForm.announcements.join('\n')}
+                onChange={(e) =>
+                  setSiteTextsForm({
+                    ...siteTextsForm,
+                    announcements: e.target.value.split('\n'),
+                  })
+                }
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">
+                Frases de la cinta animada inferior (una por línea)
+              </label>
+              <textarea
+                rows={4}
+                value={siteTextsForm.marqueeItems.join('\n')}
+                onChange={(e) =>
+                  setSiteTextsForm({
+                    ...siteTextsForm,
+                    marqueeItems: e.target.value.split('\n'),
+                  })
+                }
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
+              />
+            </div>
+          </div>
+
+          {/* 3. Catálogo */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
+            <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
+              3. Encabezado del Catálogo
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Etiqueta</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.catalogTag}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, catalogTag: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Título</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.catalogTitle}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, catalogTitle: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">Subtítulo</label>
+              <input
+                type="text"
+                value={siteTextsForm.catalogSubtitle}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, catalogSubtitle: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+              />
+            </div>
+          </div>
+
+          {/* 4. Historia de Marca */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
+            <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
+              4. Sección &ldquo;Sobre Hachiko&rdquo;
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Título Línea 1</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.storyTitleLine1}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, storyTitleLine1: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Título Línea 2 (Cursiva)</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.storyTitleLine2}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, storyTitleLine2: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">Historia principal</label>
+              <textarea
+                rows={3}
+                value={siteTextsForm.storyParagraph}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, storyParagraph: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Texto sobre la foto</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.storyPhotoCaption}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, storyPhotoCaption: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Firma</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.storySignature}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, storySignature: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 5. Popup de Descuento */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
+            <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
+              5. Popup de Descuento (Primera Compra)
+            </h3>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">Título del Popup</label>
+              <input
+                type="text"
+                value={siteTextsForm.promoTitle}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, promoTitle: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">Mensaje del Popup</label>
+              <textarea
+                rows={2}
+                value={siteTextsForm.promoSubtitle}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, promoSubtitle: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Texto del botón</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.promoButtonText}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, promoButtonText: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Texto enlace cerrar</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.promoDismissText}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, promoDismissText: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 6. Footer & Contacto */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
+            <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
+              6. Pie de Página & Redes de Contacto
+            </h3>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">Descripción en Footer</label>
+              <input
+                type="text"
+                value={siteTextsForm.footerDescription}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, footerDescription: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">
+                  WhatsApp (solo números con código país, ej: 56987654321)
+                </label>
+                <input
+                  type="text"
+                  value={siteTextsForm.whatsappNumber}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, whatsappNumber: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">URL de Instagram</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.instagramUrl}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, instagramUrl: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={isSavingTexts}
+              className="px-8 py-3 bg-black hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider rounded-full transition shadow-lg disabled:opacity-50"
+            >
+              {isSavingTexts ? 'Guardando...' : 'Guardar Todos los Textos'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TAB 5: CONNECTIONS & PAYMENTS */}
       {activeTab === 'payments' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-fade-in">
           {/* Supabase Status */}

@@ -5,10 +5,12 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Instagram, MessageCircle, Lock, Truck, CreditCard, RefreshCw } from 'lucide-react';
+import { useSiteTexts } from '@/context/SiteTextsContext';
 
 export function Footer() {
   const router = useRouter();
   const [clickCount, setClickCount] = useState(0);
+  const t = useSiteTexts();
 
   // Discreet secret access: 3 clicks on the brand logo or copyright opens /admin
   const handleSecretAccess = () => {
@@ -36,11 +38,11 @@ export function Footer() {
               <Image src="/logo-white.png" alt="HACHIKO" fill className="object-contain" />
             </div>
             <p className="text-surface-400 text-xs leading-relaxed max-w-xs font-light">
-              Moda de autor chilena. Diseñado y confeccionado éticamente en Chile.
+              {t.footerDescription}
             </p>
             <div className="flex items-center gap-2 pt-1">
               <a
-                href="https://instagram.com"
+                href={t.instagramUrl || 'https://instagram.com'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-8 h-8 rounded-full bg-surface-900 hover:bg-white hover:text-black text-white flex items-center justify-center transition"
@@ -49,7 +51,7 @@ export function Footer() {
                 <Instagram className="w-4 h-4" />
               </a>
               <a
-                href="https://wa.me/56987654321"
+                href={`https://wa.me/${t.whatsappNumber || '56987654321'}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-8 h-8 rounded-full bg-surface-900 hover:bg-white hover:text-black text-white flex items-center justify-center transition"
