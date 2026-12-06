@@ -1,23 +1,41 @@
 /**
  * Robust input sanitization and anti-injection utilities.
- * Protects against XSS, SQL/NoSQL injections, prototype pollution and payload bombs.
+ * Protects against XSS, injection, prototype pollution and payload bombs.
  */
 
-// Escapes special HTML characters to prevent XSS
+// Strips HTML/control characters and limits length without corrupting text or URLs
 export function sanitizeString(input: unknown, maxLength = 255): string {
   if (typeof input !== 'string') return '';
-  
-  // Trim and limit length to prevent payload memory attacks
+
+  return input
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/<[^>]*>/g, '')
+    .trim()
+    .slice(0, maxLength);
+}
+
+// Validates safe HTTP(S) URLs or local upload paths (blocks javascript:, data:, etc.)
+export function sanitizeUrl(input: unknown, maxLength = 600): string {
+  if (typeof input !== 'string') return '';
   const trimmed = input.trim().slice(0, maxLength);
-  
-  // Replace HTML-sensitive characters
-  return trimmed
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;')
-    .replace(/\//g, '&#x2F;');
+  if (!trimmed) return '';
+
+  if (trimmed.startsWith('/')) {
+    // Disallow protocol-relative //evil.com
+    if (trimmed.startsWith('//')) return '';
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return '';
+  }
+
+  return '';
 }
 
 // Strict email validator & normalizer
@@ -43,10 +61,12 @@ export function sanitizePhone(phone: unknown): string {
 
 // Deep clone object without prototype pollution
 export function safeClone<T>(obj: T): T {
-  return JSON.parse(JSON.stringify(obj, (key, value) => {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-      return undefined; // Strip prototype pollution attempts
-    }
-    return value;
-  }));
+  return JSON.parse(
+    JSON.stringify(obj, (key, value) => {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        return undefined;
+      }
+      return value;
+    })
+  );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { CartItem, Product } from '@/types';
 import { FREE_SHIPPING_THRESHOLD } from '@/data/chile-regions';
 import { safeClone } from '@/lib/security/sanitize';
@@ -149,14 +149,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const clearCart = () => {
+  const clearCart = useCallback(() => {
     setItems([]);
     setDiscountCode('');
     try {
       localStorage.removeItem('hachiko_cart');
       localStorage.removeItem('hachiko_discount');
     } catch (e) {}
-  };
+  }, []);
 
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const itemsCount = items.reduce((sum, item) => sum + item.quantity, 0);

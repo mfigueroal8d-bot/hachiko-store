@@ -4,10 +4,10 @@ export interface Product {
   slug: string;
   price: number; // in CLP (e.g. 29990)
   originalPrice?: number;
-  category: 'swimwear' | 'vestidos' | 'tops-corsets' | 'faldas-shorts' | 'calzado' | 'polerones';
+  category: string;
   categoryLabel: string;
   images: string[];
-  sizes: ('XS' | 'S' | 'M' | 'L' | 'XL')[];
+  sizes: string[];
   colors: { name: string; hex: string }[];
   description: string;
   details: string[];

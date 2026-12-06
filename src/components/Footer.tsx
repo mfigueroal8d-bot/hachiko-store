@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Instagram, MessageCircle, Lock, Truck, CreditCard } from 'lucide-react';
+import { Instagram, MessageCircle, Lock, Truck, CreditCard, RefreshCw } from 'lucide-react';
 
 export function Footer() {
   const router = useRouter();
@@ -66,50 +66,55 @@ export function Footer() {
               Colecciones
             </h4>
             <ul className="space-y-2.5 text-surface-400 font-medium">
-              <li><Link href="/#vestidos" className="hover:text-white transition">Vestidos</Link></li>
-              <li><Link href="/#tops-corsets" className="hover:text-white transition">Corsets & Tops</Link></li>
-              <li><Link href="/#swimwear" className="hover:text-white transition">Swimwear</Link></li>
-              <li><Link href="/#calzado" className="hover:text-white transition">Calzado en Cuero</Link></li>
+              <li><Link href="/#catalogo" className="hover:text-white transition">Todo el Catálogo</Link></li>
+              <li><Link href="/#catalogo" className="hover:text-white transition">Vestidos</Link></li>
+              <li><Link href="/#catalogo" className="hover:text-white transition">Corsets & Tops</Link></li>
+              <li><Link href="/#catalogo" className="hover:text-white transition">Swimwear</Link></li>
               <li><Link href="/#outfit-inspo" className="hover:text-white transition">Shop The Look</Link></li>
             </ul>
           </div>
 
-          {/* Ayuda & Políticas */}
+          {/* Ayuda */}
           <div>
             <h4 className="text-white font-bold uppercase tracking-wider text-xs mb-4">
               Ayuda
             </h4>
             <ul className="space-y-2.5 text-surface-400 font-medium">
-              <li><Link href="/checkout" className="hover:text-white transition">Tu Pedido</Link></li>
-              <li><Link href="/#catalogo" className="hover:text-white transition">Guía de Tallas</Link></li>
-              <li><Link href="/#catalogo" className="hover:text-white transition">Envíos a todo Chile</Link></li>
-              <li><Link href="/#catalogo" className="hover:text-white transition">Garantía y Cambios (30 días)</Link></li>
+              <li><Link href="/ayuda" className="hover:text-white transition">Centro de Ayuda</Link></li>
+              <li><Link href="/ayuda#tallas" className="hover:text-white transition">Guía de Tallas (cm)</Link></li>
+              <li><Link href="/envios-y-pagos#despacho" className="hover:text-white transition">Envíos solo por Blue Express</Link></li>
+              <li><Link href="/envios-y-pagos#pagos" className="hover:text-white transition">Pago por Mercado Pago</Link></li>
+              <li><Link href="/cambios-y-devoluciones" className="hover:text-white transition">Políticas de Cambios & Devoluciones</Link></li>
             </ul>
           </div>
 
-          {/* Pagos & Seguridad */}
+          {/* Pagos & Despacho */}
           <div>
             <h4 className="text-white font-bold uppercase tracking-wider text-xs mb-4">
               Pagos & Despacho
             </h4>
-            <div className="space-y-2.5 text-surface-400 text-xs">
-              <div className="flex items-center gap-2 text-surface-300">
-                <CreditCard className="w-3.5 h-3.5 text-white" />
-                <span>Mercado Pago • Webpay • Cuotas sin interés</span>
-              </div>
-              <div className="flex items-center gap-2 text-surface-300">
-                <Truck className="w-3.5 h-3.5 text-white" />
-                <span>Blue Express • Starken • Chilexpress</span>
-              </div>
-              <div className="flex items-center gap-2 text-surface-300">
-                <Lock className="w-3.5 h-3.5 text-white" />
-                <span>Transacción segura y encriptada SSL</span>
+            <div className="space-y-3 text-surface-400 text-xs">
+              <Link href="/envios-y-pagos#pagos" className="flex items-center gap-2 text-surface-300 hover:text-white transition">
+                <CreditCard className="w-3.5 h-3.5 text-red-500 flex-shrink-0" />
+                <span>Pago por Mercado Pago</span>
+              </Link>
+              <Link href="/envios-y-pagos#despacho" className="flex items-center gap-2 text-surface-300 hover:text-white transition">
+                <Truck className="w-3.5 h-3.5 text-red-500 flex-shrink-0" />
+                <span>Envíos solo por Blue Express</span>
+              </Link>
+              <Link href="/cambios-y-devoluciones" className="flex items-center gap-2 text-surface-300 hover:text-white transition">
+                <RefreshCw className="w-3.5 h-3.5 text-red-500 flex-shrink-0" />
+                <span>Políticas de Cambios & Devoluciones</span>
+              </Link>
+              <div className="flex items-center gap-2 text-surface-400 pt-1">
+                <Lock className="w-3.5 h-3.5 text-white flex-shrink-0" />
+                <span>Compra segura y encriptada SSL</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Bottom Credits (Without RUT, cleanly framed) */}
+        {/* Bottom Credits */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-surface-500 text-[11px] gap-3">
           <p
             onClick={handleSecretAccess}

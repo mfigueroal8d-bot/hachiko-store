@@ -1,13 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStoreCategories, saveCategory, deleteCategory } from '@/lib/products-store';
+import {
+  getStoreCategories,
+  saveCategory,
+  deleteCategory,
+  getStoreProducts,
+} from '@/lib/products-store';
 import { sanitizeString } from '@/lib/security/sanitize';
+import { isAdminRequest } from '@/lib/security/auth';
 
-export async function GET() {
-  const categories = getStoreCategories();
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  }
+  const categories = await getStoreCategories();
   return NextResponse.json({ categories });
 }
 
 export async function POST(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  }
+
   try {
     const body = await req.json();
     const { id, label } = body;
@@ -17,31 +32,70 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanLabel = sanitizeString(label, 60);
-    const cleanId = sanitizeString(id || cleanLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-'), 50);
+    const cleanId =
+      sanitizeString(id, 50) ||
+      cleanLabel
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
 
-    const saved = saveCategory({ id: cleanId, label: cleanLabel });
+    if (!cleanId) {
+      return NextResponse.json({ error: 'ID de categoría inválido' }, { status: 400 });
+    }
+
+    const saved = await saveCategory({ id: cleanId, label: cleanLabel });
     return NextResponse.json({ success: true, category: saved });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error guardando categoría' }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || 'Error guardando categoría' },
+      { status: 500 }
+    );
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  }
+
   try {
     const { searchParams } = new URL(req.url);
-    const id = searchParams.get('id');
+    const id = sanitizeString(searchParams.get('id'), 50);
 
-    if (!id) {
-      return NextResponse.json({ error: 'ID de categoría requerido' }, { status: 400 });
+    if (!id || id === 'todos') {
+      return NextResponse.json(
+        { error: 'No se puede eliminar esta categoría' },
+        { status: 400 }
+      );
     }
 
-    const deleted = deleteCategory(id);
+    // Prevent deleting a category that still has products assigned
+    const products = await getStoreProducts();
+    const assignedCount = products.filter((p) => p.category === id).length;
+    if (assignedCount > 0) {
+      return NextResponse.json(
+        {
+          error: `Esta categoría tiene ${assignedCount} prenda(s) asociada(s). Muévelas a otra categoría antes de eliminarla.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const deleted = await deleteCategory(id);
     if (!deleted) {
-      return NextResponse.json({ error: 'No se puede eliminar esta categoría' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'No se puede eliminar esta categoría' },
+        { status: 400 }
+      );
     }
 
     return NextResponse.json({ success: true });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error eliminando categoría' }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || 'Error eliminando categoría' },
+      { status: 500 }
+    );
   }
 }

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "todos",
+    "label": "Todo el Catálogo"
+  },
+  {
+    "id": "vestidos",
+    "label": "Vestidos"
+  },
+  {
+    "id": "tops-corsets",
+    "label": "Tops & Corsets"
+  },
+  {
+    "id": "swimwear",
+    "label": "Swimwear"
+  },
+  {
+    "id": "calzado",
+    "label": "Calzado & Cuero"
+  },
+  {
+    "id": "faldas-shorts",
+    "label": "Faldas & Shorts"
+  },
+  {
+    "id": "polerones",
+    "label": "Polerones"
+  }
+]

@@ -1,10 +1,12 @@
 import { MercadoPagoConfig, Preference, Payment } from 'mercadopago';
-import { CartItem, CustomerDetails, Order } from '@/types';
+import { CartItem, CustomerDetails } from '@/types';
 
-// Read Mercado Pago Access Token from environment
 const mpAccessToken = process.env.MERCADOPAGO_ACCESS_TOKEN || '';
 
-// MercadoPago client instance
+export function isMercadoPagoConfigured(): boolean {
+  return Boolean(mpAccessToken);
+}
+
 export const mpClient = mpAccessToken
   ? new MercadoPagoConfig({
       accessToken: mpAccessToken,
@@ -30,13 +32,15 @@ export interface PreferenceResult {
 }
 
 /**
- * Creates a Mercado Pago Checkout Preference
- * If no MP token is provided, returns a realistic simulation init point so the store can be tested right away.
+ * Creates a Mercado Pago Checkout Preference in CLP.
+ * Applies promo code discount proportionally to items so the exact total matches.
+ * If no MP token is set, returns an interactive simulation URL for testing.
  */
-export async function createCheckoutPreference(params: CreatePreferenceParams): Promise<PreferenceResult> {
+export async function createCheckoutPreference(
+  params: CreatePreferenceParams
+): Promise<PreferenceResult> {
   const { orderId, orderNumber, items, shippingCost, discount, customer, baseUrl } = params;
 
-  // If Mercado Pago token is not configured, return simulated sandbox checkout
   if (!mpClient || !mpAccessToken) {
     console.warn('⚠️ MERCADOPAGO_ACCESS_TOKEN not set. Running in Interactive Simulation Mode.');
     const simulatedSuccessUrl = `${baseUrl}/checkout/success?orderId=${orderId}&payment_id=SIM-${Date.now()}&status=approved`;
@@ -51,30 +55,28 @@ export async function createCheckoutPreference(params: CreatePreferenceParams): 
   try {
     const preference = new Preference(mpClient);
 
-    // Map cart items for Mercado Pago (prices in CLP must be integers)
-    const mpItems = items.map((item) => ({
-      id: item.productId,
-      title: `${item.product.name} (Talla: ${item.selectedSize}, Color: ${item.selectedColor.name})`,
-      unit_price: Math.round(item.price),
-      quantity: item.quantity,
-      currency_id: 'CLP',
-      picture_url: item.product.images[0],
-      description: item.product.description.slice(0, 200),
-    }));
+    const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    const discountRatio =
+      discount > 0 && subtotal > 0 ? Math.max(0, (subtotal - discount) / subtotal) : 1;
 
-    // If there is a discount, we adjust or add shipping as a separate line item if needed
-    let finalShippingCost = shippingCost;
-    if (discount > 0) {
-      // Mercado Pago doesn't support negative items in all accounts, so we can offset or deduct
-      const discountItem = {
-        id: 'coupon-discount',
-        title: 'Descuento cupón promocional',
-        unit_price: -Math.round(discount),
-        quantity: 1,
+    const mpItems = items.map((item) => {
+      const discountedUnit = Math.max(1, Math.round(item.price * discountRatio));
+      const pictureUrl = item.product.images[0]?.startsWith('http')
+        ? item.product.images[0]
+        : item.product.images[0]
+        ? `${baseUrl}${item.product.images[0]}`
+        : undefined;
+
+      return {
+        id: item.productId,
+        title: `${item.product.name} (Talla: ${item.selectedSize}, Color: ${item.selectedColor.name})`,
+        unit_price: discountedUnit,
+        quantity: item.quantity,
         currency_id: 'CLP',
+        picture_url: pictureUrl,
+        description: (item.product.description || item.product.name).slice(0, 200),
       };
-      // We will include only positive values or adjust unit prices if negative not allowed
-    }
+    });
 
     const cleanRut = customer.rut.replace(/[^0-9kK]/g, '').toUpperCase();
 
@@ -99,7 +101,7 @@ export async function createCheckoutPreference(params: CreatePreferenceParams): 
           },
         },
         shipments: {
-          cost: Math.round(finalShippingCost),
+          cost: Math.round(shippingCost),
           mode: 'not_specified',
           receiver_address: {
             street_name: customer.address,
@@ -131,9 +133,6 @@ export async function createCheckoutPreference(params: CreatePreferenceParams): 
   }
 }
 
-/**
- * Validates and retrieves payment information from Mercado Pago
- */
 export async function getPaymentInfo(paymentId: string) {
   if (!mpClient) return null;
   try {

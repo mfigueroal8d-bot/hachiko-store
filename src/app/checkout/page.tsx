@@ -159,7 +159,7 @@ export default function CheckoutPage() {
               <div>
                 <h1 className="text-2xl font-serif text-black">Finalizar Compra</h1>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Despacho express a todo Chile con Mercado Pago.
+                  Envíos solo por Blue Express a todo Chile • Pago por Mercado Pago.
                 </p>
               </div>
               <div className="flex items-center gap-1 text-xs text-black bg-surface-100 px-2.5 py-1 rounded border border-surface-200 font-bold">
@@ -351,14 +351,14 @@ export default function CheckoutPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <strong className="text-sm font-bold text-black">
-                        Mercado Pago • Webpay Plus • Tarjetas
+                        Pago por Mercado Pago
                       </strong>
                       <span className="text-[10px] bg-red-600 text-white font-bold px-1.5 py-0.5 rounded">
                         Chile
                       </span>
                     </div>
                     <p className="text-xs text-surface-600 mt-1 leading-relaxed">
-                      Paga de forma 100% segura con tus tarjetas de Débito, Crédito (hasta 6 cuotas sin interés) o Redcompra. Serás redirigido a la pasarela cifrada oficial.
+                      Paga de forma 100% segura por Mercado Pago con tus tarjetas de Débito, Crédito (hasta 6 cuotas sin interés), Redcompra o saldo Mercado Pago. Serás redirigida a la pasarela cifrada oficial.
                     </p>
                   </div>
                 </div>
@@ -459,16 +459,22 @@ export default function CheckoutPage() {
               </p>
             </div>
 
-            <div className="mt-6 p-3 bg-surface-50 rounded border border-surface-200 text-xs text-surface-600 space-y-1.5">
+            <div className="mt-6 p-4 bg-surface-50 rounded-2xl text-xs text-surface-600 space-y-1.5">
               <div className="flex items-center gap-1.5 text-black font-bold">
                 <Truck className="w-4 h-4 text-red-600" />
-                <span>Tiempos de Despacho Estimados:</span>
+                <span>Despachos exclusivos vía Blue Express:</span>
               </div>
               <p className="text-[11px] pl-5">
-                • <strong>Despacho Express:</strong> 24 a 48 horas hábiles.
+                • <strong>Región Metropolitana:</strong> 1 a 2 días hábiles vía Blue Express.
               </p>
               <p className="text-[11px] pl-5">
-                • <strong>Regiones:</strong> 2 a 4 días hábiles vía Blue Express / Starken.
+                • <strong>Regiones:</strong> 2 a 4 días hábiles solo por Blue Express.
+              </p>
+              <p className="text-[11px] pl-5 pt-1">
+                Al finalizar aceptas nuestras{' '}
+                <Link href="/cambios-y-devoluciones" className="underline hover:text-black font-semibold">
+                  Políticas de Cambios & Devoluciones
+                </Link>.
               </p>
             </div>
           </div>

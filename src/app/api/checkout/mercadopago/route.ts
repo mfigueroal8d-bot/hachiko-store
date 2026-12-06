@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PRODUCTS } from '@/data/products';
+import { getStoreProducts } from '@/lib/products-store';
 import { CHILE_REGIONS, FREE_SHIPPING_THRESHOLD } from '@/data/chile-regions';
 import { createCheckoutPreference } from '@/lib/mercadopago';
 import { saveOrder } from '@/lib/orders';
@@ -34,7 +34,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Tu bolsa de compras está vacía.' }, { status: 400 });
     }
 
-    // Limit cart items count to prevent payload bombs
     if (rawItems.length > 25) {
       return NextResponse.json({ error: 'Límite de prendas por pedido excedido.' }, { status: 400 });
     }
@@ -43,14 +42,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Faltan los datos de la clienta.' }, { status: 400 });
     }
 
-    // Sanitize customer details safely
     let sanitizedEmail = '';
     let sanitizedPhone = '';
     try {
       sanitizedEmail = sanitizeEmail(rawCustomer.email);
       sanitizedPhone = sanitizePhone(rawCustomer.phone);
     } catch (err: any) {
-      return NextResponse.json({ error: err.message || 'Datos de contacto inválidos.' }, { status: 400 });
+      return NextResponse.json(
+        { error: err.message || 'Datos de contacto inválidos.' },
+        { status: 400 }
+      );
     }
 
     const customer: CustomerDetails = {
@@ -67,7 +68,10 @@ export async function POST(req: NextRequest) {
     };
 
     if (!customer.firstName || !customer.lastName || !customer.address) {
-      return NextResponse.json({ error: 'Por favor completa todos los campos de envío obligatorios.' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Por favor completa todos los campos de envío obligatorios.' },
+        { status: 400 }
+      );
     }
 
     // 3. CHILEAN RUT VERIFICATION (Modulo 11)
@@ -75,23 +79,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'El RUT chileno ingresado no es válido.' }, { status: 400 });
     }
 
-    // 4. SERVER-SIDE PRICE RE-CALCULATION (Anti-Tampering)
+    // 4. SERVER-SIDE PRICE RE-CALCULATION FROM LIVE CATALOG (Anti-Tampering)
+    const liveProducts = await getStoreProducts();
     const validatedCartItems: CartItem[] = [];
     let subtotal = 0;
 
     for (const item of rawItems) {
-      const realProduct = PRODUCTS.find((p) => p.id === item.productId);
+      const realProduct = liveProducts.find((p) => p.id === item.productId);
       if (!realProduct) {
-        return NextResponse.json({ error: `La prenda seleccionada no existe en catálogo.` }, { status: 404 });
+        return NextResponse.json(
+          { error: 'Una de las prendas seleccionadas ya no existe en el catálogo.' },
+          { status: 404 }
+        );
       }
 
-      // Enforce safe quantity limits between 1 and 10
+      if (!realProduct.inStock) {
+        return NextResponse.json(
+          { error: `La prenda "${realProduct.name}" se encuentra agotada en este momento.` },
+          { status: 400 }
+        );
+      }
+
       const safeQuantity = Math.min(10, Math.max(1, Math.floor(Number(item.quantity) || 1)));
-
       const color =
-        realProduct.colors.find((c) => c.name === item.selectedColorName) || realProduct.colors[0];
-
-      const safeSize = sanitizeString(item.selectedSize, 10) || realProduct.sizes[0];
+        realProduct.colors.find((c) => c.name === item.selectedColorName) ||
+        realProduct.colors[0] || { name: 'Negro', hex: '#000000' };
+      const safeSize =
+        realProduct.sizes.includes(item.selectedSize)
+          ? item.selectedSize
+          : realProduct.sizes[0] || 'M';
 
       const validItem: CartItem = {
         id: `${realProduct.id}-${safeSize}-${color.name}`,
@@ -100,18 +116,20 @@ export async function POST(req: NextRequest) {
         selectedSize: safeSize,
         selectedColor: color,
         quantity: safeQuantity,
-        price: realProduct.price, // Immutable price from server
+        price: realProduct.price, // Immutable price from server DB
       };
 
       validatedCartItems.push(validItem);
       subtotal += validItem.price * validItem.quantity;
     }
 
-    // 5. REGION & SHIPPING COST CALCULATION
-    const regionObj = CHILE_REGIONS.find((r) => r.name === customer.region || r.id === customer.region);
+    // 5. REGION & BLUEXPRESS SHIPPING COST CALCULATION
+    const regionObj = CHILE_REGIONS.find(
+      (r) => r.name === customer.region || r.id === customer.region
+    );
     let shippingCost = regionObj ? regionObj.baseShippingCost : 3990;
     if (subtotal >= FREE_SHIPPING_THRESHOLD) {
-      shippingCost = 0; // Envío Gratis sobre $60.000
+      shippingCost = 0; // Envío Gratis Blue Express sobre $60.000
     }
 
     // 6. PROMO CODE DISCOUNT (HACHIKO10 -> 10% OFF)
@@ -140,7 +158,7 @@ export async function POST(req: NextRequest) {
       paymentMethod: 'mercadopago',
     };
 
-    saveOrder(order);
+    await saveOrder(order);
 
     // Host & Base URL
     const host = req.headers.get('host') || 'localhost:3000';
@@ -162,7 +180,7 @@ export async function POST(req: NextRequest) {
     if (prefResult.isSimulated) {
       order.paymentMethod = 'simulated';
     }
-    saveOrder(order);
+    await saveOrder(order);
 
     return NextResponse.json({
       success: true,

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { updateOrderStatus } from '@/lib/orders';
+import { getOrderById, updateOrderStatus } from '@/lib/orders';
 import { getPaymentInfo } from '@/lib/mercadopago';
 import { verifyMercadoPagoSignature } from '@/lib/security/signature';
 import { rateLimit } from '@/lib/security/rateLimit';
@@ -23,7 +23,12 @@ export async function POST(req: NextRequest) {
       const requestId = req.headers.get('x-request-id');
       const rawBody = await req.clone().text();
 
-      const isValid = verifyMercadoPagoSignature(signatureHeader, requestId, rawBody, webhookSecret);
+      const isValid = verifyMercadoPagoSignature(
+        signatureHeader,
+        requestId,
+        rawBody,
+        webhookSecret
+      );
       if (!isValid) {
         console.warn('⚠️ Webhook signature verification failed');
         return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
@@ -36,16 +41,18 @@ export async function POST(req: NextRequest) {
       const paymentInfo = await getPaymentInfo(id);
       if (paymentInfo) {
         const orderId = paymentInfo.external_reference;
-        const status = paymentInfo.status; // 'approved', 'rejected', 'in_process', etc.
-        console.log(`Estado verificado para orden ${orderId}: ${status}`);
+        const status = paymentInfo.status;
 
         if (orderId) {
-          if (status === 'approved') {
-            updateOrderStatus(orderId, 'approved', id);
-          } else if (status === 'rejected') {
-            updateOrderStatus(orderId, 'rejected', id);
-          } else if (status === 'in_process') {
-            updateOrderStatus(orderId, 'in_process', id);
+          const existingOrder = await getOrderById(orderId);
+          if (existingOrder) {
+            if (status === 'approved') {
+              await updateOrderStatus(orderId, 'approved', id);
+            } else if (status === 'rejected' || status === 'cancelled') {
+              await updateOrderStatus(orderId, 'rejected', id);
+            } else if (status === 'in_process' || status === 'pending') {
+              await updateOrderStatus(orderId, 'in_process', id);
+            }
           }
         }
       }

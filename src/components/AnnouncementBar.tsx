@@ -4,10 +4,10 @@ import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Truck, CreditCard, Sparkles } from 'lucide-react';
 
 const ANNOUNCEMENTS = [
-  { text: 'ENVÍOS A TODO CHILE 🇨🇱 • GRATIS EN COMPRAS SOBRE $60.000', icon: Truck },
-  { text: 'HASTA 6 CUOTAS SIN INTERÉS CON MERCADO PAGO & WEBPAY', icon: CreditCard },
+  { text: 'ENVÍOS SOLO POR BLUE EXPRESS A TODO CHILE • GRATIS SOBRE $60.000', icon: Truck },
+  { text: 'PAGO SEGURO CON MERCADO PAGO • HASTA 6 CUOTAS SIN INTERÉS', icon: CreditCard },
   { text: 'NUEVA COLECCIÓN HACHIKO • BY DANIELA DURÁN', icon: Sparkles },
-  { text: 'CAMBIOS EXTENDIDOS HASTA 30 DÍAS SIN COSTO', icon: Truck },
+  { text: 'CAMBIOS Y DEVOLUCIONES HASTA 30 DÍAS', icon: Truck },
 ];
 
 export function AnnouncementBar() {

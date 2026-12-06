@@ -240,9 +240,9 @@ export function ProductQuickViewModal() {
                     )}
                     {activeTab === 'envios' && (
                       <div className="space-y-1.5 text-surface-600">
-                        <p>🚚 <strong>Despachos a todo Chile:</strong> Blue Express, Starken y Chilexpress.</p>
-                        <p>⚡ <strong>Despacho Express:</strong> Envíos en 24 hrs hábiles o retiro en taller.</p>
-                        <p>🔄 <strong>Garantía y Cambios:</strong> 30 días para cambio de talla sin costo extra.</p>
+                        <p>🚚 <strong>Envíos solo por Blue Express:</strong> Despachos a domicilio o Punto Blue Express en todo Chile.</p>
+                        <p>💳 <strong>Pago por Mercado Pago:</strong> Débito, crédito (hasta 6 cuotas sin interés) y compra protegida.</p>
+                        <p>🔄 <strong>Políticas de Cambios & Devoluciones:</strong> 30 días para cambios y garantía legal chilena.</p>
                       </div>
                     )}
                   </div>

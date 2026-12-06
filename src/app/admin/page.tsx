@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Order, Product } from '@/types';
@@ -18,8 +18,12 @@ import {
   Package,
   Layers,
   X,
+  Lock,
+  LogOut,
+  Search,
+  Database,
   Check,
-  Eye,
+  Truck,
 } from 'lucide-react';
 
 interface CategoryItem {
@@ -27,25 +31,46 @@ interface CategoryItem {
   label: string;
 }
 
+interface SystemStatus {
+  supabaseConnected: boolean;
+  mercadoPagoConnected: boolean;
+}
+
 export default function AdminPage() {
-  const [activeTab, setActiveTab] = useState<'orders' | 'products' | 'categories' | 'payments'>('orders');
+  // Auth state
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<'orders' | 'products' | 'categories' | 'payments'>('products');
+  const [systemStatus, setSystemStatus] = useState<SystemStatus>({
+    supabaseConnected: false,
+    mercadoPagoConnected: false,
+  });
 
   // Orders State
   const [orders, setOrders] = useState<Order[]>([]);
-  const [isOrdersLoading, setIsOrdersLoading] = useState(true);
+  const [isOrdersLoading, setIsOrdersLoading] = useState(false);
   const [orderFilter, setOrderFilter] = useState<'all' | 'approved' | 'pending' | 'shipped'>('all');
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   // Products State
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [isProductsLoading, setIsProductsLoading] = useState(true);
+  const [isProductsLoading, setIsProductsLoading] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+  const [productCatFilter, setProductCatFilter] = useState('todos');
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
 
   // Category State
   const [newCategoryLabel, setNewCategoryLabel] = useState('');
-  const [categoryFeedback, setCategoryFeedback] = useState<string | null>(null);
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatLabel, setEditingCatLabel] = useState('');
+  const [categoryFeedback, setCategoryFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
 
   // Product Form State
   const [productForm, setProductForm] = useState<{
@@ -56,6 +81,7 @@ export default function AdminPage() {
     originalPrice: string;
     images: string[];
     sizes: string[];
+    colors: { name: string; hex: string }[];
     description: string;
     details: string;
     isBestSeller: boolean;
@@ -66,8 +92,9 @@ export default function AdminPage() {
     category: 'vestidos',
     price: '',
     originalPrice: '',
-    images: [''],
+    images: [],
     sizes: ['XS', 'S', 'M', 'L'],
+    colors: [{ name: 'Negro', hex: '#0A0A0A' }],
     description: '',
     details: '',
     isBestSeller: false,
@@ -75,38 +102,98 @@ export default function AdminPage() {
     inStock: true,
   });
 
+  const [newImageUrl, setNewImageUrl] = useState('');
+  const [newColorName, setNewColorName] = useState('');
+  const [newColorHex, setNewColorHex] = useState('#0A0A0A');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Fetch orders
-  const fetchOrders = () => {
+  const fetchOrders = useCallback(() => {
     setIsOrdersLoading(true);
     fetch('/api/admin/orders')
-      .then((res) => res.json())
+      .then((res) => {
+        if (res.status === 401) {
+          setIsAuthenticated(false);
+          return null;
+        }
+        return res.json();
+      })
       .then((data) => {
+        if (!data) return;
         if (data.orders) setOrders(data.orders);
+        if (data.status) setSystemStatus(data.status);
       })
       .catch(console.error)
       .finally(() => setIsOrdersLoading(false));
-  };
+  }, []);
 
   // Fetch products and categories
-  const fetchProductsAndCategories = () => {
+  const fetchProductsAndCategories = useCallback(() => {
     setIsProductsLoading(true);
     fetch('/api/admin/products')
-      .then((res) => res.json())
+      .then((res) => {
+        if (res.status === 401) {
+          setIsAuthenticated(false);
+          return null;
+        }
+        return res.json();
+      })
       .then((data) => {
+        if (!data) return;
         if (data.products) setProducts(data.products);
         if (data.categories) setCategories(data.categories);
       })
       .catch(console.error)
       .finally(() => setIsProductsLoading(false));
+  }, []);
+
+  // Check session on mount
+  useEffect(() => {
+    fetch('/api/admin/auth')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.authenticated) {
+          setIsAuthenticated(true);
+          fetchOrders();
+          fetchProductsAndCategories();
+        }
+      })
+      .catch(console.error)
+      .finally(() => setIsCheckingAuth(false));
+  }, [fetchOrders, fetchProductsAndCategories]);
+
+  // Handle login
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setIsLoggingIn(true);
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: loginPassword }),
+      });
+      const data = await res.json();
+      if (res.ok && data.authenticated) {
+        setIsAuthenticated(true);
+        setLoginPassword('');
+        fetchOrders();
+        fetchProductsAndCategories();
+      } else {
+        setLoginError(data.error || 'Contraseña incorrecta.');
+      }
+    } catch {
+      setLoginError('Error de conexión.');
+    } finally {
+      setIsLoggingIn(false);
+    }
   };
 
-  useEffect(() => {
-    fetchOrders();
-    fetchProductsAndCategories();
-  }, []);
+  const handleLogout = async () => {
+    await fetch('/api/admin/auth', { method: 'DELETE' });
+    setIsAuthenticated(false);
+  };
 
   // Update order status
   const handleOrderStatusChange = async (orderId: string, newStatus: Order['status']) => {
@@ -127,20 +214,23 @@ export default function AdminPage() {
 
   // Open modal to add product
   const handleOpenAddProduct = () => {
+    const firstValidCat = categories.find((c) => c.id !== 'todos')?.id || 'vestidos';
     setEditingProduct(null);
     setProductForm({
       name: '',
-      category: categories[1]?.id || 'vestidos',
+      category: firstValidCat,
       price: '',
       originalPrice: '',
-      images: [''],
+      images: [],
       sizes: ['XS', 'S', 'M', 'L'],
+      colors: [{ name: 'Negro', hex: '#0A0A0A' }],
       description: '',
       details: '',
       isBestSeller: false,
       isNewArrival: true,
       inStock: true,
     });
+    setNewImageUrl('');
     setIsProductModalOpen(true);
   };
 
@@ -153,45 +243,89 @@ export default function AdminPage() {
       category: prod.category,
       price: prod.price.toString(),
       originalPrice: prod.originalPrice ? prod.originalPrice.toString() : '',
-      images: prod.images.length > 0 ? prod.images : [''],
-      sizes: prod.sizes,
+      images: prod.images || [],
+      sizes: prod.sizes || ['S', 'M', 'L'],
+      colors: prod.colors?.length > 0 ? prod.colors : [{ name: 'Negro', hex: '#0A0A0A' }],
       description: prod.description || '',
       details: prod.details ? prod.details.join('\n') : '',
       isBestSeller: Boolean(prod.isBestSeller),
       isNewArrival: Boolean(prod.isNewArrival),
       inStock: prod.inStock !== false,
     });
+    setNewImageUrl('');
     setIsProductModalOpen(true);
   };
 
-  // Handle image upload from computer/phone
+  // Handle multi-file image upload from computer/phone
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
 
     setIsUploadingImage(true);
-    const formData = new FormData();
-    formData.append('file', file);
+    const uploadedUrls: string[] = [];
 
     try {
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-      if (data.url) {
+      for (let i = 0; i < files.length; i++) {
+        const formData = new FormData();
+        formData.append('file', files[i]);
+        const res = await fetch('/api/admin/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await res.json();
+        if (data.url) {
+          uploadedUrls.push(data.url);
+        } else {
+          alert(data.error || `Error al subir "${files[i].name}"`);
+        }
+      }
+
+      if (uploadedUrls.length > 0) {
         setProductForm((prev) => ({
           ...prev,
-          images: [data.url, ...prev.images.filter((img) => img.trim() !== '')],
+          images: [...prev.images, ...uploadedUrls],
         }));
-      } else {
-        alert(data.error || 'Error al subir la imagen');
       }
-    } catch (err) {
+    } catch {
       alert('Error de conexión al subir la imagen');
     } finally {
       setIsUploadingImage(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleAddImageUrl = () => {
+    const clean = newImageUrl.trim();
+    if (!clean) return;
+    setProductForm((prev) => ({
+      ...prev,
+      images: [...prev.images, clean],
+    }));
+    setNewImageUrl('');
+  };
+
+  const handleRemoveImage = (idx: number) => {
+    setProductForm((prev) => ({
+      ...prev,
+      images: prev.images.filter((_, i) => i !== idx),
+    }));
+  };
+
+  const handleAddColor = () => {
+    const name = newColorName.trim();
+    if (!name) return;
+    setProductForm((prev) => ({
+      ...prev,
+      colors: [...prev.colors, { name, hex: newColorHex }],
+    }));
+    setNewColorName('');
+  };
+
+  const handleRemoveColor = (idx: number) => {
+    setProductForm((prev) => ({
+      ...prev,
+      colors: prev.colors.filter((_, i) => i !== idx),
+    }));
   };
 
   // Save product (Create or Edit)
@@ -202,6 +336,7 @@ export default function AdminPage() {
       return;
     }
 
+    setIsSavingProduct(true);
     const categoryObj = categories.find((c) => c.id === productForm.category);
     const detailsArray = productForm.details
       .split('\n')
@@ -211,30 +346,35 @@ export default function AdminPage() {
     const productPayload: Product = {
       id: editingProduct?.id || `hachiko-${Date.now()}`,
       name: productForm.name,
-      slug: productForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      slug: productForm.name
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, ''),
       price: parseInt(productForm.price, 10) || 0,
       originalPrice: productForm.originalPrice ? parseInt(productForm.originalPrice, 10) : undefined,
-      category: productForm.category as any,
+      category: productForm.category,
       categoryLabel: categoryObj?.label || productForm.category,
       images: productForm.images.filter((img) => img.trim().length > 0),
-      sizes: productForm.sizes as any,
-      colors: editingProduct?.colors || [{ name: 'Negro', hex: '#000000' }, { name: 'Rojo', hex: '#DC2626' }],
+      sizes: productForm.sizes.length > 0 ? productForm.sizes : ['S', 'M', 'L'],
+      colors:
+        productForm.colors.length > 0
+          ? productForm.colors
+          : [{ name: 'Negro', hex: '#0A0A0A' }],
       description: productForm.description,
       details: detailsArray,
-      careInstructions: ['Lavar con agua fría', 'Secar a la sombra'],
+      careInstructions: editingProduct?.careInstructions || [
+        'Lavar con agua fría',
+        'Secar a la sombra',
+      ],
       isNewArrival: productForm.isNewArrival,
       isBestSeller: productForm.isBestSeller,
       inStock: productForm.inStock,
       rating: editingProduct?.rating || 5.0,
       reviewsCount: editingProduct?.reviewsCount || 0,
-      madeIn: 'Hecho en Chile',
+      madeIn: editingProduct?.madeIn || 'Hecho en Chile',
     };
-
-    if (productPayload.images.length === 0) {
-      productPayload.images = [
-        'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=1000&auto=format&fit=crop&q=80',
-      ];
-    }
 
     try {
       const res = await fetch('/api/admin/products', {
@@ -249,8 +389,10 @@ export default function AdminPage() {
         const data = await res.json();
         alert(data.error || 'Error al guardar la prenda');
       }
-    } catch (err) {
+    } catch {
       alert('Error de conexión al guardar la prenda');
+    } finally {
+      setIsSavingProduct(false);
     }
   };
 
@@ -261,13 +403,16 @@ export default function AdminPage() {
     }
 
     try {
-      const res = await fetch(`/api/admin/products?id=${id}`, {
+      const res = await fetch(`/api/admin/products?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
       if (res.ok) {
         fetchProductsAndCategories();
+      } else {
+        const data = await res.json();
+        alert(data.error || 'No se pudo eliminar');
       }
-    } catch (err) {
+    } catch {
       alert('Error al eliminar la prenda');
     }
   };
@@ -283,14 +428,38 @@ export default function AdminPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ label: newCategoryLabel }),
       });
+      const data = await res.json();
       if (res.ok) {
         setNewCategoryLabel('');
-        setCategoryFeedback('¡Categoría añadida con éxito!');
-        setTimeout(() => setCategoryFeedback(null), 3000);
+        setCategoryFeedback({ text: 'Categoría añadida con éxito.' });
+        setTimeout(() => setCategoryFeedback(null), 3500);
+        fetchProductsAndCategories();
+      } else {
+        setCategoryFeedback({ text: data.error || 'Error al añadir categoría', isError: true });
+      }
+    } catch {
+      setCategoryFeedback({ text: 'Error de conexión al añadir categoría', isError: true });
+    }
+  };
+
+  // Edit existing category label
+  const handleSaveCategoryEdit = async (id: string) => {
+    if (!editingCatLabel.trim()) return;
+    try {
+      const res = await fetch('/api/admin/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, label: editingCatLabel }),
+      });
+      if (res.ok) {
+        setEditingCatId(null);
+        setEditingCatLabel('');
+        setCategoryFeedback({ text: 'Categoría actualizada y sincronizada en la tienda.' });
+        setTimeout(() => setCategoryFeedback(null), 3500);
         fetchProductsAndCategories();
       }
-    } catch (err) {
-      alert('Error al añadir categoría');
+    } catch {
+      setCategoryFeedback({ text: 'Error al editar categoría', isError: true });
     }
   };
 
@@ -299,18 +468,84 @@ export default function AdminPage() {
     if (!confirm(`¿Eliminar la categoría "${label}"?`)) return;
 
     try {
-      const res = await fetch(`/api/admin/categories?id=${id}`, {
+      const res = await fetch(`/api/admin/categories?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
+      const data = await res.json();
       if (res.ok) {
         fetchProductsAndCategories();
       } else {
-        alert('No se pudo eliminar la categoría.');
+        alert(data.error || 'No se pudo eliminar la categoría.');
       }
-    } catch (err) {
+    } catch {
       alert('Error al eliminar la categoría');
     }
   };
+
+  // Auth loading
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center text-xs text-surface-500">
+        Verificando acceso...
+      </div>
+    );
+  }
+
+  // Login screen
+  if (!isAuthenticated) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-20 sm:py-28">
+        <div className="bg-white p-8 sm:p-10 rounded-3xl border border-surface-200 shadow-sm text-center">
+          <div className="w-12 h-12 rounded-full bg-black text-white flex items-center justify-center mx-auto mb-5">
+            <Lock className="w-5 h-5 text-red-500" />
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-red-600">
+            Acceso Privado
+          </span>
+          <h1 className="text-2xl font-serif font-light text-black mt-1 mb-2">
+            Panel Dueña — HACHIKO
+          </h1>
+          <p className="text-xs text-surface-500 mb-6">
+            Ingresa tu clave de administración para gestionar prendas, categorías y pedidos.
+          </p>
+
+          <form onSubmit={handleLogin} className="space-y-4 text-left">
+            <div>
+              <input
+                type="password"
+                required
+                placeholder="Contraseña de acceso"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                autoFocus
+                className="w-full text-xs px-4 py-3 bg-surface-50 border border-surface-300 rounded-full focus:outline-none focus:border-black font-medium text-center"
+              />
+            </div>
+
+            {loginError && (
+              <p className="text-xs text-red-600 font-semibold text-center">{loginError}</p>
+            )}
+
+            <button
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full py-3.5 bg-black hover:bg-red-600 text-white rounded-full text-xs font-bold uppercase tracking-widest transition disabled:opacity-50"
+            >
+              {isLoggingIn ? 'Entrando...' : 'Entrar al Panel'}
+            </button>
+          </form>
+
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs text-surface-400 hover:text-black mt-6 transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Volver a la tienda</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const totalSales = orders
     .filter((o) => o.status === 'approved' || o.status === 'shipped' || o.status === 'delivered')
@@ -319,6 +554,16 @@ export default function AdminPage() {
   const filteredOrders = orders.filter((o) => {
     if (orderFilter === 'all') return true;
     return o.status === orderFilter;
+  });
+
+  const filteredProducts = products.filter((p) => {
+    const matchesCat = productCatFilter === 'todos' || p.category === productCatFilter;
+    const q = productSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      (p.categoryLabel || '').toLowerCase().includes(q);
+    return matchesCat && matchesSearch;
   });
 
   return (
@@ -331,33 +576,63 @@ export default function AdminPage() {
             className="inline-flex items-center gap-1.5 text-xs text-surface-500 hover:text-black font-semibold transition mb-2"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Volver a la Tienda Hachiko</span>
+            <span>Ver Tienda en Vivo</span>
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl sm:text-3xl font-serif text-black">Panel de Administración</h1>
             <span className="bg-black text-white text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full">
-              Dueña • Daniela Durán
+              Daniela Durán
             </span>
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            fetchOrders();
-            fetchProductsAndCategories();
-          }}
-          className="px-4 py-2 bg-surface-100 hover:bg-black hover:text-white text-black text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-1.5 transition"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isOrdersLoading || isProductsLoading ? 'animate-spin' : ''}`} />
-          <span>Actualizar Datos</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              fetchOrders();
+              fetchProductsAndCategories();
+            }}
+            className="px-4 py-2 bg-surface-100 hover:bg-black hover:text-white text-black text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-1.5 transition"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isOrdersLoading || isProductsLoading ? 'animate-spin' : ''}`} />
+            <span>Actualizar</span>
+          </button>
+
+          <button
+            onClick={handleLogout}
+            className="px-4 py-2 bg-surface-100 hover:bg-red-600 hover:text-white text-surface-600 text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-1.5 transition"
+            title="Cerrar sesión"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Salir</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Tabs Navigation */}
       <div className="flex gap-2 pb-6 border-b border-surface-200 mb-8 overflow-x-auto">
         <button
+          onClick={() => setActiveTab('products')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition whitespace-nowrap ${
+            activeTab === 'products' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Prendas ({products.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('categories')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition whitespace-nowrap ${
+            activeTab === 'categories' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
+          }`}
+        >
+          <span>Categorías ({categories.length})</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('orders')}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition ${
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition whitespace-nowrap ${
             activeTab === 'orders' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
           }`}
         >
@@ -366,44 +641,277 @@ export default function AdminPage() {
         </button>
 
         <button
-          onClick={() => setActiveTab('products')}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition ${
-            activeTab === 'products' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>Prendas & Catálogo ({products.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('categories')}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition ${
-            activeTab === 'categories' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
-          }`}
-        >
-          <span>🏷️ Categorías ({categories.length})</span>
-        </button>
-
-        <button
           onClick={() => setActiveTab('payments')}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition ${
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition whitespace-nowrap ${
             activeTab === 'payments' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
           }`}
         >
           <CreditCard className="w-4 h-4" />
-          <span>Mercado Pago</span>
+          <span>Conexiones & Pagos</span>
         </button>
       </div>
 
-      {/* TAB 1: ORDERS & SALES */}
+      {/* TAB 1: PRODUCTS MANAGER */}
+      {activeTab === 'products' && (
+        <div className="space-y-6 animate-fade-in">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-serif font-bold text-black">Catálogo de Prendas ({products.length})</h2>
+              <p className="text-xs text-surface-500 mt-0.5">
+                Sube nuevas prendas con fotos desde tu celular o computador, cambia precios, tallas y categorías en tiempo real.
+              </p>
+            </div>
+
+            <button
+              onClick={handleOpenAddProduct}
+              className="px-5 py-2.5 bg-black hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-2 transition shadow-md whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Añadir Nueva Prenda</span>
+            </button>
+          </div>
+
+          {/* Search & Category Filter */}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-surface-400 absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Buscar prenda por nombre..."
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+                className="w-full text-xs pl-10 pr-4 py-2.5 bg-surface-50 border border-surface-200 rounded-full focus:outline-none focus:border-black"
+              />
+            </div>
+            <select
+              value={productCatFilter}
+              onChange={(e) => setProductCatFilter(e.target.value)}
+              className="text-xs px-4 py-2.5 bg-surface-50 border border-surface-200 rounded-full font-semibold focus:outline-none focus:border-black"
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Products List Table */}
+          <div className="bg-white rounded-2xl border border-surface-200 shadow-sm overflow-hidden">
+            {isProductsLoading ? (
+              <div className="p-12 text-center text-xs text-surface-500">Cargando catálogo...</div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="p-12 text-center text-xs text-surface-500">
+                No hay prendas que coincidan con este filtro.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-surface-100 text-black font-bold uppercase tracking-wider border-b border-surface-200">
+                    <tr>
+                      <th className="p-3.5">Prenda</th>
+                      <th className="p-3.5">Categoría</th>
+                      <th className="p-3.5">Precio</th>
+                      <th className="p-3.5">Tallas</th>
+                      <th className="p-3.5">Estado</th>
+                      <th className="p-3.5 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-surface-200">
+                    {filteredProducts.map((prod) => (
+                      <tr key={prod.id} className="hover:bg-surface-50 transition">
+                        <td className="p-3.5">
+                          <div className="flex items-center gap-3">
+                            <div className="relative w-12 h-16 bg-surface-100 rounded-lg overflow-hidden flex-shrink-0 shadow-sm">
+                              <Image src={prod.images[0]} alt={prod.name} fill className="object-cover" />
+                            </div>
+                            <div>
+                              <h4 className="font-bold text-black uppercase tracking-wide">{prod.name}</h4>
+                              <p className="text-[11px] text-surface-400">
+                                {prod.images.length} foto{prod.images.length !== 1 ? 's' : ''}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-3.5 font-semibold text-surface-700 capitalize">
+                          {prod.categoryLabel || prod.category}
+                        </td>
+                        <td className="p-3.5">
+                          <span className="font-bold text-black">{formatCLP(prod.price)}</span>
+                          {prod.originalPrice && (
+                            <span className="text-surface-400 line-through text-[11px] ml-1.5">
+                              {formatCLP(prod.originalPrice)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3.5">
+                          <div className="flex gap-1 flex-wrap">
+                            {prod.sizes.map((s) => (
+                              <span key={s} className="px-1.5 py-0.5 bg-surface-100 text-black rounded text-[10px] font-bold">
+                                {s}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="p-3.5">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                              prod.inStock ? 'bg-black text-white' : 'bg-red-100 text-red-700'
+                            }`}
+                          >
+                            {prod.inStock ? 'En Stock' : 'Agotado'}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => handleOpenEditProduct(prod)}
+                              className="p-2 bg-surface-100 hover:bg-black hover:text-white rounded-full transition"
+                              title="Editar prenda"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteProduct(prod.id, prod.name)}
+                              className="p-2 bg-surface-100 hover:bg-red-600 hover:text-white text-surface-500 rounded-full transition"
+                              title="Eliminar prenda"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: CATEGORIES MANAGER */}
+      {activeTab === 'categories' && (
+        <div className="space-y-8 animate-fade-in max-w-3xl">
+          <div>
+            <h2 className="text-xl font-serif font-bold text-black">Gestión de Categorías</h2>
+            <p className="text-xs text-surface-500 mt-0.5">
+              Crea nuevas categorías o edita sus nombres. Se reflejarán al instante en los filtros de la tienda.
+            </p>
+          </div>
+
+          {/* Add Category Form */}
+          <form onSubmit={handleAddCategory} className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-black">Añadir Nueva Categoría</h3>
+            <div className="flex gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Ej: Enterizos, Abrigos, Accesorios..."
+                value={newCategoryLabel}
+                onChange={(e) => setNewCategoryLabel(e.target.value)}
+                className="flex-1 text-xs px-4 py-2.5 bg-surface-50 border border-surface-300 rounded-full focus:outline-none focus:border-black font-semibold"
+              />
+              <button
+                type="submit"
+                className="px-6 py-2.5 bg-black hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider rounded-full transition"
+              >
+                Añadir
+              </button>
+            </div>
+            {categoryFeedback && (
+              <p className={`text-xs font-semibold ${categoryFeedback.isError ? 'text-red-600' : 'text-black'}`}>
+                {categoryFeedback.text}
+              </p>
+            )}
+          </form>
+
+          {/* Categories List with Inline Edit */}
+          <div className="bg-white rounded-2xl border border-surface-200 shadow-sm overflow-hidden">
+            <div className="p-4 bg-surface-100 border-b border-surface-200 font-bold uppercase text-xs text-black">
+              Categorías Activas
+            </div>
+            <ul className="divide-y divide-surface-200">
+              {categories.map((cat) => {
+                const isEditing = editingCatId === cat.id;
+                const count =
+                  cat.id === 'todos'
+                    ? products.length
+                    : products.filter((p) => p.category === cat.id).length;
+
+                return (
+                  <li key={cat.id} className="p-4 flex items-center justify-between text-xs hover:bg-surface-50 transition gap-3">
+                    {isEditing ? (
+                      <div className="flex-1 flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={editingCatLabel}
+                          onChange={(e) => setEditingCatLabel(e.target.value)}
+                          autoFocus
+                          className="flex-1 text-xs px-3 py-1.5 bg-white border border-black rounded-full font-semibold focus:outline-none"
+                        />
+                        <button
+                          onClick={() => handleSaveCategoryEdit(cat.id)}
+                          className="p-1.5 bg-black text-white rounded-full hover:bg-red-600 transition"
+                          title="Guardar nombre"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setEditingCatId(null)}
+                          className="p-1.5 bg-surface-100 text-surface-600 rounded-full hover:bg-surface-200 transition"
+                          title="Cancelar"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <span className="font-bold text-black text-sm">{cat.label}</span>
+                          <span className="text-surface-400 text-[11px] ml-2">
+                            ({count} prenda{count !== 1 ? 's' : ''})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => {
+                              setEditingCatId(cat.id);
+                              setEditingCatLabel(cat.label);
+                            }}
+                            className="p-1.5 text-surface-500 hover:text-black hover:bg-surface-100 rounded-full transition"
+                            title="Editar nombre de categoría"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          {cat.id !== 'todos' && (
+                            <button
+                              onClick={() => handleDeleteCategory(cat.id, cat.label)}
+                              className="p-1.5 text-surface-400 hover:text-red-600 hover:bg-surface-100 rounded-full transition"
+                              title="Eliminar categoría"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: ORDERS & SALES */}
       {activeTab === 'orders' && (
         <div className="space-y-8 animate-fade-in">
-          {/* KPI Stats */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-surface-200 shadow-sm">
               <span className="text-xs text-surface-500 uppercase tracking-wider font-bold">Ventas Aprobadas</span>
               <p className="text-2xl font-bold text-black mt-1">{formatCLP(totalSales)}</p>
-              <span className="text-[11px] text-surface-600 font-medium">Mercado Pago / Webpay</span>
+              <span className="text-[11px] text-surface-600 font-medium">Pago por Mercado Pago</span>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-surface-200 shadow-sm">
@@ -417,7 +925,7 @@ export default function AdminPage() {
               <p className="text-2xl font-bold text-red-600 mt-1">
                 {orders.filter((o) => o.status === 'approved' || o.status === 'in_process').length}
               </p>
-              <span className="text-[11px] text-surface-500">Listos para empaque</span>
+              <span className="text-[11px] text-surface-500">Listos para Blue Express</span>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-surface-200 shadow-sm">
@@ -425,13 +933,12 @@ export default function AdminPage() {
               <p className="text-2xl font-bold text-black mt-1">
                 {orders.filter((o) => o.status === 'shipped' || o.status === 'delivered').length}
               </p>
-              <span className="text-[11px] text-surface-400">En ruta o recibido</span>
+              <span className="text-[11px] text-surface-400">En ruta vía Blue Express</span>
             </div>
           </div>
 
-          {/* Orders Table */}
           <div className="bg-white rounded-2xl border border-surface-200 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-surface-200 flex gap-2">
+            <div className="p-4 border-b border-surface-200 flex gap-2 flex-wrap">
               <button
                 onClick={() => setOrderFilter('all')}
                 className={`px-3 py-1 text-xs font-bold rounded-full ${
@@ -456,6 +963,14 @@ export default function AdminPage() {
               >
                 Pendientes ({orders.filter((o) => o.status === 'pending').length})
               </button>
+              <button
+                onClick={() => setOrderFilter('shipped')}
+                className={`px-3 py-1 text-xs font-bold rounded-full ${
+                  orderFilter === 'shipped' ? 'bg-black text-white' : 'bg-surface-100 text-surface-600'
+                }`}
+              >
+                Despachados ({orders.filter((o) => o.status === 'shipped').length})
+              </button>
             </div>
 
             {isOrdersLoading ? (
@@ -470,10 +985,10 @@ export default function AdminPage() {
                       <th className="p-3.5">N° Orden</th>
                       <th className="p-3.5">Fecha</th>
                       <th className="p-3.5">Clienta & RUT</th>
-                      <th className="p-3.5">Destino (Chile)</th>
+                      <th className="p-3.5">Blue Express (Chile)</th>
                       <th className="p-3.5">Prendas</th>
                       <th className="p-3.5">Total</th>
-                      <th className="p-3.5">Estado Pago</th>
+                      <th className="p-3.5">Estado</th>
                       <th className="p-3.5">Acción Envío</th>
                     </tr>
                   </thead>
@@ -526,9 +1041,13 @@ export default function AdminPage() {
                             {order.status === 'approved' && <CheckCircle2 className="w-3 h-3 text-red-500" />}
                             {order.status === 'pending' && <AlertCircle className="w-3 h-3" />}
                             {order.status === 'approved'
-                              ? 'Aprobado MP'
+                              ? 'Pagado MP'
                               : order.status === 'pending'
                               ? 'Pendiente'
+                              : order.status === 'shipped'
+                              ? 'Despachado BX'
+                              : order.status === 'delivered'
+                              ? 'Entregado'
                               : order.status}
                           </span>
                         </td>
@@ -542,7 +1061,7 @@ export default function AdminPage() {
                             <option value="pending">Pendiente</option>
                             <option value="approved">Pagado (Aprobado)</option>
                             <option value="in_process">En preparación</option>
-                            <option value="shipped">Despachado</option>
+                            <option value="shipped">Despachado (Blue Express)</option>
                             <option value="delivered">Entregado</option>
                             <option value="rejected">Rechazado</option>
                           </select>
@@ -557,215 +1076,83 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 2: PRODUCTS MANAGER */}
-      {activeTab === 'products' && (
-        <div className="space-y-6 animate-fade-in">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-serif font-bold text-black">Catálogo de Prendas ({products.length})</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
-                Crea nuevas prendas, edita precios, fotos, tallas y stock. Se actualiza en vivo en la tienda.
-              </p>
+      {/* TAB 4: CONNECTIONS & PAYMENTS */}
+      {activeTab === 'payments' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-fade-in">
+          {/* Supabase Status */}
+          <div className="bg-white p-7 rounded-2xl border border-surface-200 shadow-sm space-y-5">
+            <div className="flex items-center justify-between pb-4 border-b border-surface-200">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-black text-white rounded-full">
+                  <Database className="w-5 h-5 text-red-500" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-serif font-bold text-black">Base de Datos Supabase</h2>
+                  <p className="text-xs text-surface-500">Productos, categorías, fotos y pedidos persistentes.</p>
+                </div>
+              </div>
+              <span
+                className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                  systemStatus.supabaseConnected ? 'bg-black text-white' : 'bg-red-50 text-red-700'
+                }`}
+              >
+                {systemStatus.supabaseConnected ? 'Conectado' : 'Modo Local'}
+              </span>
             </div>
 
-            <button
-              onClick={handleOpenAddProduct}
-              className="px-5 py-2.5 bg-black hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-2 transition shadow-md"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Añadir Nueva Prenda</span>
-            </button>
-          </div>
+            <p className="text-xs text-surface-600 leading-relaxed">
+              Cuando está conectado en Vercel, todo lo que la dueña cree o edite desde este panel (prendas, fotos, precios y categorías) se guarda automáticamente en Supabase sin tener que entrar nunca a la base de datos.
+            </p>
 
-          {/* Products List Table */}
-          <div className="bg-white rounded-2xl border border-surface-200 shadow-sm overflow-hidden">
-            {isProductsLoading ? (
-              <div className="p-12 text-center text-xs text-surface-500">Cargando catálogo...</div>
-            ) : products.length === 0 ? (
-              <div className="p-12 text-center text-xs text-surface-500">No hay prendas registradas.</div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-surface-100 text-black font-bold uppercase tracking-wider border-b border-surface-200">
-                    <tr>
-                      <th className="p-3.5">Prenda</th>
-                      <th className="p-3.5">Categoría</th>
-                      <th className="p-3.5">Precio</th>
-                      <th className="p-3.5">Tallas</th>
-                      <th className="p-3.5">Estado</th>
-                      <th className="p-3.5 text-right">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-200">
-                    {products.map((prod) => (
-                      <tr key={prod.id} className="hover:bg-surface-50 transition">
-                        <td className="p-3.5">
-                          <div className="flex items-center gap-3">
-                            <div className="relative w-12 h-16 bg-surface-100 rounded-lg overflow-hidden flex-shrink-0 shadow-sm">
-                              <Image src={prod.images[0]} alt={prod.name} fill className="object-cover" />
-                            </div>
-                            <div>
-                              <h4 className="font-bold text-black uppercase tracking-wide">{prod.name}</h4>
-                              <p className="text-[11px] text-surface-500 font-mono">ID: {prod.id}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="p-3.5 font-semibold text-surface-700 capitalize">
-                          {prod.categoryLabel || prod.category}
-                        </td>
-                        <td className="p-3.5">
-                          <span className="font-bold text-black">{formatCLP(prod.price)}</span>
-                          {prod.originalPrice && (
-                            <span className="text-surface-400 line-through text-[11px] ml-1.5">
-                              {formatCLP(prod.originalPrice)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3.5">
-                          <div className="flex gap-1 flex-wrap">
-                            {prod.sizes.map((s) => (
-                              <span key={s} className="px-1.5 py-0.5 bg-surface-100 text-black rounded text-[10px] font-bold">
-                                {s}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="p-3.5">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                              prod.inStock ? 'bg-black text-white' : 'bg-red-100 text-red-700'
-                            }`}
-                          >
-                            {prod.inStock ? 'En Stock' : 'Agotado'}
-                          </span>
-                        </td>
-                        <td className="p-3.5 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              onClick={() => handleOpenEditProduct(prod)}
-                              className="p-1.5 bg-surface-100 hover:bg-black hover:text-white rounded-full transition"
-                              title="Editar prenda"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteProduct(prod.id, prod.name)}
-                              className="p-1.5 bg-surface-100 hover:bg-red-600 hover:text-white text-surface-500 rounded-full transition"
-                              title="Eliminar prenda"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {!systemStatus.supabaseConnected && (
+              <div className="p-4 bg-surface-50 rounded-xl text-[11px] text-surface-700 space-y-2">
+                <p className="font-bold text-black">Variables pendientes en Vercel / .env.local:</p>
+                <div className="bg-black text-white p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto">
+                  <div>NEXT_PUBLIC_SUPABASE_URL=https://xxx.supabase.co</div>
+                  <div>NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...</div>
+                  <div>SUPABASE_SERVICE_ROLE_KEY=eyJ...</div>
+                </div>
               </div>
             )}
           </div>
-        </div>
-      )}
 
-      {/* TAB 3: CATEGORIES MANAGER */}
-      {activeTab === 'categories' && (
-        <div className="space-y-8 animate-fade-in max-w-3xl">
-          <div>
-            <h2 className="text-xl font-serif font-bold text-black">Gestión de Categorías</h2>
-            <p className="text-xs text-surface-500 mt-0.5">
-              Añade nuevas colecciones o categorías de ropa. Se mostrarán inmediatamente en el menú y filtros.
-            </p>
-          </div>
-
-          {/* Add Category Form */}
-          <form onSubmit={handleAddCategory} className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-black">Añadir Nueva Categoría</h3>
-            <div className="flex gap-3">
-              <input
-                type="text"
-                required
-                placeholder="Ej: Enterizos, Accesorios, Faldas de Fiesta..."
-                value={newCategoryLabel}
-                onChange={(e) => setNewCategoryLabel(e.target.value)}
-                className="flex-1 text-xs px-4 py-2.5 bg-surface-50 border border-surface-300 rounded-full focus:outline-none focus:border-black font-semibold"
-              />
-              <button
-                type="submit"
-                className="px-6 py-2.5 bg-black hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider rounded-full transition"
+          {/* Mercado Pago & Blue Express Status */}
+          <div className="bg-white p-7 rounded-2xl border border-surface-200 shadow-sm space-y-5">
+            <div className="flex items-center justify-between pb-4 border-b border-surface-200">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-black text-white rounded-full">
+                  <CreditCard className="w-5 h-5 text-red-500" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-serif font-bold text-black">Mercado Pago Chile</h2>
+                  <p className="text-xs text-surface-500">Pagos en CLP, débito, crédito y cuotas sin interés.</p>
+                </div>
+              </div>
+              <span
+                className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                  systemStatus.mercadoPagoConnected ? 'bg-black text-white' : 'bg-surface-100 text-black'
+                }`}
               >
-                Añadir
-              </button>
+                {systemStatus.mercadoPagoConnected ? 'Producción Activa' : 'Modo Simulación'}
+              </span>
             </div>
-            {categoryFeedback && <p className="text-xs text-emerald-600 font-semibold">{categoryFeedback}</p>}
-          </form>
 
-          {/* Categories List */}
-          <div className="bg-white rounded-2xl border border-surface-200 shadow-sm overflow-hidden">
-            <div className="p-4 bg-surface-100 border-b border-surface-200 font-bold uppercase text-xs text-black">
-              Categorías Activas
+            <div className="flex items-start gap-2.5 p-3.5 bg-surface-50 rounded-xl text-xs text-surface-700">
+              <Truck className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+              <span>
+                <strong>Envíos exclusivos por Blue Express:</strong> Tarifas por región configuradas con despacho gratis automático sobre $60.000 CLP.
+              </span>
             </div>
-            <ul className="divide-y divide-surface-200">
-              {categories.map((cat) => (
-                <li key={cat.id} className="p-4 flex items-center justify-between text-xs hover:bg-surface-50 transition">
-                  <div>
-                    <span className="font-bold text-black text-sm">{cat.label}</span>
-                    <span className="text-surface-400 text-[11px] ml-2 font-mono">({cat.id})</span>
-                  </div>
-                  {cat.id !== 'todos' && (
-                    <button
-                      onClick={() => handleDeleteCategory(cat.id, cat.label)}
-                      className="p-1.5 text-surface-400 hover:text-red-600 hover:bg-surface-100 rounded-full transition"
-                      title="Eliminar categoría"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
 
-      {/* TAB 4: MERCADO PAGO SETTINGS */}
-      {activeTab === 'payments' && (
-        <div className="max-w-2xl bg-white p-8 rounded-2xl border border-surface-200 shadow-sm space-y-6 animate-fade-in">
-          <div className="flex items-center gap-3 pb-4 border-b border-surface-200">
-            <div className="p-3 bg-black text-white rounded-full">
-              <CreditCard className="w-6 h-6 text-red-500" />
-            </div>
-            <div>
-              <h2 className="text-lg font-serif font-bold text-black">Mercado Pago Chile</h2>
-              <p className="text-xs text-surface-500">Pasarela oficial para recibir pagos con tarjetas y cuotas sin interés.</p>
-            </div>
-          </div>
-
-          <div className="space-y-4 text-xs text-surface-600 leading-relaxed">
-            <div className="p-4 bg-surface-50 rounded-xl space-y-2">
-              <div className="flex items-center justify-between font-bold text-black text-sm">
-                <span>Estado de la Pasarela:</span>
-                <span className="bg-black text-white px-2.5 py-1 rounded-full text-[11px] font-bold">
-                  🟢 Operativa & Cifrada
-                </span>
+            {!systemStatus.mercadoPagoConnected && (
+              <div className="p-4 bg-surface-50 rounded-xl text-[11px] text-surface-700 space-y-2">
+                <p className="font-bold text-black">Para cobrar dinero real con Mercado Pago:</p>
+                <div className="bg-black text-white p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto">
+                  <div>MERCADOPAGO_ACCESS_TOKEN=APP_USR-...</div>
+                  <div>NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY=APP_USR-...</div>
+                </div>
               </div>
-              <p>
-                La tienda genera preferencias automáticas en <strong>Pesos Chilenos (CLP)</strong> con comprobante oficial y enlace a Webpay / Mercado Pago.
-              </p>
-            </div>
-
-            <div className="pt-2">
-              <h4 className="font-bold text-black uppercase tracking-wider mb-2">Para Conectar tus Credenciales de Producción:</h4>
-              <p className="mb-3">
-                1. Ingresa a tu cuenta de <a href="https://www.mercadopago.cl/developers/panel/app" target="_blank" rel="noreferrer" className="text-red-600 font-bold underline">Mercado Pago Developers Chile</a>.
-              </p>
-              <p className="mb-3">
-                2. Copia tus credenciales de producción (o de pruebas) y colócalas en el archivo <code>.env.local</code> (o en las variables de entorno de Vercel):
-              </p>
-              <div className="bg-black text-white p-4 rounded-xl font-mono text-[11px] select-all space-y-1">
-                <div>MERCADOPAGO_ACCESS_TOKEN=APP_USR-tu-access-token-aqui</div>
-                <div>NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY=APP_USR-tu-public-key-aqui</div>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       )}
@@ -815,11 +1202,13 @@ export default function AdminPage() {
                     onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
                     className="w-full px-3 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-semibold text-black"
                   >
-                    {categories.filter((c) => c.id !== 'todos').map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
+                    {categories
+                      .filter((c) => c.id !== 'todos')
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
                   </select>
                 </div>
 
@@ -830,6 +1219,7 @@ export default function AdminPage() {
                   <input
                     type="number"
                     required
+                    min={100}
                     placeholder="34990"
                     value={productForm.price}
                     onChange={(e) => setProductForm({ ...productForm, price: e.target.value })}
@@ -843,6 +1233,7 @@ export default function AdminPage() {
                   </label>
                   <input
                     type="number"
+                    min={0}
                     placeholder="42990"
                     value={productForm.originalPrice}
                     onChange={(e) => setProductForm({ ...productForm, originalPrice: e.target.value })}
@@ -851,17 +1242,18 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              {/* Image Upload */}
+              {/* Multi Image Upload */}
               <div className="p-4 bg-surface-50 rounded-2xl space-y-3">
                 <label className="block font-bold text-black uppercase tracking-wider">
-                  Foto de la Prenda
+                  Fotos de la Prenda ({productForm.images.length})
                 </label>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="file"
                     ref={fileInputRef}
                     accept="image/*"
+                    multiple
                     onChange={handleImageFileChange}
                     className="hidden"
                   />
@@ -869,25 +1261,50 @@ export default function AdminPage() {
                     type="button"
                     disabled={isUploadingImage}
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-4 py-2 bg-black hover:bg-surface-800 text-white rounded-full font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition disabled:opacity-50"
+                    className="px-4 py-2 bg-black hover:bg-red-600 text-white rounded-full font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition disabled:opacity-50"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{isUploadingImage ? 'Subiendo imagen...' : 'Subir Imagen desde mi dispositivo'}</span>
+                    <span>{isUploadingImage ? 'Subiendo...' : 'Subir Fotos desde dispositivo'}</span>
                   </button>
-                  <span className="text-[11px] text-surface-400">o pega la URL abajo</span>
                 </div>
 
-                <input
-                  type="text"
-                  placeholder="URL de imagen (https://...)"
-                  value={productForm.images[0] || ''}
-                  onChange={(e) => setProductForm({ ...productForm, images: [e.target.value] })}
-                  className="w-full px-3 py-2 bg-white border border-surface-300 rounded-xl text-xs font-mono"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="O pega URL de imagen (https://...) y presiona Agregar"
+                    value={newImageUrl}
+                    onChange={(e) => setNewImageUrl(e.target.value)}
+                    className="flex-1 px-3 py-2 bg-white border border-surface-300 rounded-xl text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddImageUrl}
+                    className="px-3.5 py-2 bg-surface-200 hover:bg-black hover:text-white text-black rounded-xl font-bold text-xs transition"
+                  >
+                    Agregar URL
+                  </button>
+                </div>
 
-                {productForm.images[0] && (
-                  <div className="relative w-20 h-24 bg-surface-200 rounded-xl overflow-hidden shadow-sm mt-2">
-                    <Image src={productForm.images[0]} alt="Vista previa" fill className="object-cover" />
+                {productForm.images.length > 0 && (
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    {productForm.images.map((img, idx) => (
+                      <div key={`${img}-${idx}`} className="relative group w-20 h-24 bg-surface-200 rounded-xl overflow-hidden shadow-sm">
+                        <Image src={img} alt={`Foto ${idx + 1}`} fill className="object-cover" />
+                        {idx === 0 && (
+                          <span className="absolute bottom-1 left-1 bg-black/80 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
+                            Portada
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(idx)}
+                          className="absolute top-1 right-1 p-1 bg-black/75 hover:bg-red-600 text-white rounded-full transition"
+                          title="Quitar foto"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -898,7 +1315,7 @@ export default function AdminPage() {
                   Tallas Disponibles
                 </label>
                 <div className="flex gap-2 flex-wrap">
-                  {['XS', 'S', 'M', 'L', 'XL', '35', '36', '37', '38', '39', '40'].map((sz) => {
+                  {['Única', 'XS', 'S', 'M', 'L', 'XL', '35', '36', '37', '38', '39', '40'].map((sz) => {
                     const isSelected = productForm.sizes.includes(sz);
                     return (
                       <button
@@ -918,6 +1335,58 @@ export default function AdminPage() {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Colors */}
+              <div className="p-4 bg-surface-50 rounded-2xl space-y-2.5">
+                <label className="block font-bold text-black uppercase tracking-wider">
+                  Colores Disponibles
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {productForm.colors.map((c, idx) => (
+                    <span
+                      key={`${c.name}-${idx}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-surface-200 rounded-full text-xs font-medium"
+                    >
+                      <span
+                        className="w-3 h-3 rounded-full border border-surface-300"
+                        style={{ backgroundColor: c.hex }}
+                      />
+                      <span>{c.name}</span>
+                      {productForm.colors.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveColor(idx)}
+                          className="text-surface-400 hover:text-red-600 ml-0.5"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="color"
+                    value={newColorHex}
+                    onChange={(e) => setNewColorHex(e.target.value)}
+                    className="w-9 h-9 rounded-lg cursor-pointer border border-surface-300 bg-white p-0.5"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nombre del color (ej: Rojo Carmesí)"
+                    value={newColorName}
+                    onChange={(e) => setNewColorName(e.target.value)}
+                    className="flex-1 px-3 py-2 bg-white border border-surface-300 rounded-xl text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddColor}
+                    className="px-3.5 py-2 bg-black text-white rounded-xl font-bold text-xs hover:bg-red-600 transition"
+                  >
+                    + Color
+                  </button>
                 </div>
               </div>
 
@@ -949,7 +1418,7 @@ export default function AdminPage() {
               </div>
 
               {/* Toggles */}
-              <div className="flex gap-6 pt-2">
+              <div className="flex flex-wrap gap-6 pt-2">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -992,9 +1461,10 @@ export default function AdminPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-black hover:bg-red-600 text-white rounded-full font-bold text-xs uppercase tracking-wider transition shadow-lg"
+                  disabled={isSavingProduct}
+                  className="px-6 py-2.5 bg-black hover:bg-red-600 text-white rounded-full font-bold text-xs uppercase tracking-wider transition shadow-lg disabled:opacity-50"
                 >
-                  Guardar Prenda
+                  {isSavingProduct ? 'Guardando...' : 'Guardar Prenda'}
                 </button>
               </div>
             </form>
