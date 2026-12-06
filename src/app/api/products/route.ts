@@ -8,5 +8,8 @@ export async function GET() {
     getStoreProducts(),
     getStoreCategories(),
   ]);
-  return NextResponse.json({ products, categories });
+  return NextResponse.json(
+    { products, categories },
+    { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } }
+  );
 }

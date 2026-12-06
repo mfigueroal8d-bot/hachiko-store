@@ -59,7 +59,7 @@ export function SiteTextsProvider({ children }: { children: React.ReactNode }) {
   const [texts, setTexts] = useState<SiteTexts>(FALLBACK_TEXTS);
 
   const refreshTexts = useCallback(() => {
-    fetch('/api/site-texts')
+    fetch('/api/site-texts', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data?.texts) {

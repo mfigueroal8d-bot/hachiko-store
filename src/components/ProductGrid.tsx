@@ -17,7 +17,7 @@ export function ProductGrid() {
 
   // Fetch updated catalog from server
   useEffect(() => {
-    fetch('/api/products')
+    fetch('/api/products', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data.products && Array.isArray(data.products)) {
