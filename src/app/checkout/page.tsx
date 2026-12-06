@@ -34,10 +34,7 @@ export default function CheckoutPage() {
   const currentRegion = CHILE_REGIONS.find((r) => r.name === formData.region) || CHILE_REGIONS[0];
   const comunasList = currentRegion.comunas;
 
-  let shippingCost = currentRegion.baseShippingCost;
-  if (subtotal >= 60000) {
-    shippingCost = 0;
-  }
+  const shippingCost = currentRegion.baseShippingCost;
 
   const grandTotal = Math.max(0, subtotal + shippingCost - discountAmount);
 
@@ -440,13 +437,7 @@ export default function CheckoutPage() {
                   <Truck className="w-3.5 h-3.5 text-surface-400" />
                   <span>Despacho a {formData.commune}:</span>
                 </span>
-                <span>
-                  {shippingCost === 0 ? (
-                    <strong className="text-black font-bold uppercase">Gratis (+$60.000)</strong>
-                  ) : (
-                    formatCLP(shippingCost)
-                  )}
-                </span>
+                <span>{formatCLP(shippingCost)}</span>
               </div>
 
               <div className="pt-3 border-t border-surface-200 flex justify-between text-base font-bold text-black">

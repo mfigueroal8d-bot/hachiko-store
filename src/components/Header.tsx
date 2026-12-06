@@ -5,7 +5,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ShoppingBag, Search, Menu, X, ArrowRight } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
-import { PRODUCTS as DEFAULT_PRODUCTS } from '@/data/products';
 import { Product } from '@/types';
 import { formatCLP } from '@/lib/formatters';
 
@@ -14,7 +13,7 @@ export function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>([]);
 
   useEffect(() => {
     fetch('/api/products')
@@ -40,7 +39,6 @@ export function Header() {
 
   const navLinks = [
     { label: 'Colección', href: '/#catalogo' },
-    { label: 'Outfit Inspo', href: '/#outfit-inspo' },
     { label: 'Sobre Hachiko', href: '/#nosotros' },
     { label: 'Pagos & Despacho', href: '/envios-y-pagos' },
     { label: 'Cambios', href: '/cambios-y-devoluciones' },

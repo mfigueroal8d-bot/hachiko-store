@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Truck, CreditCard, ShieldCheck, Clock, MapPin, CheckCircle2 } from 'lucide-react';
-import { CHILE_REGIONS, FREE_SHIPPING_THRESHOLD } from '@/data/chile-regions';
+import { CHILE_REGIONS } from '@/data/chile-regions';
 import { formatCLP } from '@/lib/formatters';
 
 export default function EnviosYPagosPage() {
@@ -97,14 +97,10 @@ export default function EnviosYPagosPage() {
                 </p>
               </div>
             </div>
-
-            <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider self-start">
-              Envío Gratis desde {formatCLP(FREE_SHIPPING_THRESHOLD)}
-            </span>
           </div>
 
           <p className="text-xs sm:text-sm text-surface-300 leading-relaxed">
-            Para asegurar la mejor trazabilidad y puntualidad, realizamos todos nuestros envíos <strong>exclusivamente por Blue Express</strong> (a domicilio o retiro en sucursales / Puntos Blue Express).
+            Para asegurar la mejor trazabilidad y puntualidad, realizamos todos nuestros envíos <strong>exclusivamente por Blue Express</strong> directamente a tu domicilio.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -146,7 +142,7 @@ export default function EnviosYPagosPage() {
       <section className="mb-12">
         <h3 className="text-xl font-serif text-black mb-2">Tarifas Blue Express por Región</h3>
         <p className="text-xs text-surface-500 mb-5">
-          El costo se calcula automáticamente al seleccionar tu región y comuna en el checkout. Recuerda que compras desde {formatCLP(FREE_SHIPPING_THRESHOLD)} tienen despacho gratis.
+          El costo se calcula automáticamente al seleccionar tu región y comuna en el checkout.
         </p>
 
         <div className="bg-surface-50 rounded-2xl p-4 sm:p-6 overflow-x-auto">
@@ -154,19 +150,15 @@ export default function EnviosYPagosPage() {
             <thead className="text-black font-bold uppercase border-b border-surface-200">
               <tr>
                 <th className="py-3 pr-4">Región</th>
-                <th className="py-3 px-4">Tarifa Blue Express</th>
-                <th className="py-3 pl-4">Sobre {formatCLP(FREE_SHIPPING_THRESHOLD)}</th>
+                <th className="py-3 pl-4">Tarifa Blue Express</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-200/70">
               {CHILE_REGIONS.map((region) => (
                 <tr key={region.id}>
                   <td className="py-2.5 pr-4 font-medium text-black">{region.name}</td>
-                  <td className="py-2.5 px-4 text-surface-700 font-mono">
+                  <td className="py-2.5 pl-4 text-surface-700 font-mono">
                     {formatCLP(region.baseShippingCost)}
-                  </td>
-                  <td className="py-2.5 pl-4 text-red-600 font-bold uppercase text-[11px]">
-                    Gratis
                   </td>
                 </tr>
               ))}

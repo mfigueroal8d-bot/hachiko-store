@@ -1550,7 +1550,7 @@ export default function AdminPage() {
             <div className="flex items-start gap-2.5 p-3.5 bg-surface-50 rounded-xl text-xs text-surface-700">
               <Truck className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
               <span>
-                <strong>Envíos exclusivos por Blue Express:</strong> Tarifas por región configuradas con despacho gratis automático sobre $60.000 CLP.
+                <strong>Envíos exclusivos por Blue Express:</strong> Tarifas por región configuradas en el checkout.
               </span>
             </div>
 

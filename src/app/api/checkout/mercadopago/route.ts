@@ -127,10 +127,7 @@ export async function POST(req: NextRequest) {
     const regionObj = CHILE_REGIONS.find(
       (r) => r.name === customer.region || r.id === customer.region
     );
-    let shippingCost = regionObj ? regionObj.baseShippingCost : 3990;
-    if (subtotal >= FREE_SHIPPING_THRESHOLD) {
-      shippingCost = 0; // Envío Gratis Blue Express sobre $60.000
-    }
+    const shippingCost = regionObj ? regionObj.baseShippingCost : 3990;
 
     // 6. PROMO CODE DISCOUNT (HACHIKO10 -> 10% OFF)
     let discount = 0;

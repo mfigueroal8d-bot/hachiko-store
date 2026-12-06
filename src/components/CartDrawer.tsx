@@ -47,7 +47,7 @@ export function CartDrawer() {
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
         <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col justify-between animate-fade-in border-l border-surface-200">
-          {/* Header */}
+            {/* Header */}
           <div className="p-6 border-b border-surface-200">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -64,31 +64,6 @@ export function CartDrawer() {
               >
                 <X className="w-5 h-5" />
               </button>
-            </div>
-
-            {/* Free Shipping Progress Bar */}
-            <div className="mt-4 bg-surface-50 p-3 rounded border border-surface-200">
-              <div className="flex items-center justify-between text-xs mb-1.5 font-medium">
-                <span className="flex items-center gap-1.5 text-surface-800">
-                  <Truck className="w-4 h-4 text-red-600" />
-                  {freeShippingProgress.hasFreeShipping ? (
-                    <strong className="text-black">¡Tienes Envío Gratis a todo Chile! 🎉</strong>
-                  ) : (
-                    <span>
-                      Te faltan <strong>{formatCLP(freeShippingProgress.remaining)}</strong> para Envío Gratis
-                    </span>
-                  )}
-                </span>
-                <span className="text-[11px] text-surface-500 font-bold">
-                  {freeShippingProgress.percentage}%
-                </span>
-              </div>
-              <div className="w-full bg-surface-200 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-black h-full transition-all duration-500 rounded-full"
-                  style={{ width: `${freeShippingProgress.percentage}%` }}
-                />
-              </div>
             </div>
           </div>
 
@@ -242,14 +217,8 @@ export function CartDrawer() {
                   </div>
                 )}
                 <div className="flex justify-between text-surface-500">
-                  <span>Envío:</span>
-                  <span>
-                    {freeShippingProgress.hasFreeShipping ? (
-                      <span className="text-black font-bold uppercase">Gratis</span>
-                    ) : (
-                      'Calculado al checkout'
-                    )}
-                  </span>
+                  <span>Envío Blue Express:</span>
+                  <span>Calculado al checkout</span>
                 </div>
                 <div className="pt-2 border-t border-surface-200 flex justify-between text-base font-bold text-black">
                   <span>Total estimado:</span>

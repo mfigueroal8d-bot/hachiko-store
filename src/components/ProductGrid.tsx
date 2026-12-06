@@ -1,15 +1,16 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { PRODUCTS as DEFAULT_PRODUCTS, CATEGORIES as DEFAULT_CATEGORIES } from '@/data/products';
+import { CATEGORIES as DEFAULT_CATEGORIES } from '@/data/products';
 import { Product } from '@/types';
 import { ProductCard } from './ProductCard';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 
 export function ProductGrid() {
   const t = useSiteTexts();
-  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [categories, setCategories] = useState<{ id: string; label: string }[]>(DEFAULT_CATEGORIES);
   const [selectedCategory, setSelectedCategory] = useState('todos');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
@@ -26,17 +27,20 @@ export function ProductGrid() {
           setCategories(data.categories);
         }
       })
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => setIsLoading(false));
   }, []);
 
-  const filteredProducts = products.filter((p) => {
-    if (selectedCategory === 'todos') return true;
-    return p.category === selectedCategory;
-  }).sort((a, b) => {
-    if (sortBy === 'price-asc') return a.price - b.price;
-    if (sortBy === 'price-desc') return b.price - a.price;
-    return 0;
-  });
+  const filteredProducts = products
+    .filter((p) => {
+      if (selectedCategory === 'todos') return true;
+      return p.category === selectedCategory;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'price-asc') return a.price - b.price;
+      if (sortBy === 'price-desc') return b.price - a.price;
+      return 0;
+    });
 
   return (
     <section id="catalogo" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28">
@@ -86,12 +90,30 @@ export function ProductGrid() {
         </div>
       </div>
 
-      {/* Grid of Products (2 columns on mobile, 4 columns on desktop) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 sm:gap-x-7 gap-y-12 sm:gap-y-16">
-        {filteredProducts.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </div>
+      {/* Products Grid or Clean Empty State */}
+      {isLoading ? (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 sm:gap-x-7 gap-y-12">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="aspect-[3/4] bg-surface-100 rounded-2xl animate-pulse" />
+          ))}
+        </div>
+      ) : filteredProducts.length === 0 ? (
+        <div className="py-20 text-center bg-surface-50 rounded-3xl px-6">
+          <Sparkles className="w-7 h-7 text-red-600 mx-auto mb-3" />
+          <h3 className="text-xl font-serif font-light text-black mb-1">
+            Nueva colección en preparación
+          </h3>
+          <p className="text-xs text-surface-500 max-w-md mx-auto leading-relaxed">
+            Muy pronto publicaremos nuestras prendas disponibles en esta sección.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 sm:gap-x-7 gap-y-12 sm:gap-y-16">
+          {filteredProducts.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

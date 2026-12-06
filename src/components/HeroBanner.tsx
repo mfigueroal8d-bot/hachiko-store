@@ -56,8 +56,8 @@ export function HeroBanner() {
 
           <div className="mt-12 pt-6 border-t border-white/15 flex items-center gap-6 text-xs text-surface-300">
             <div>
-              <span className="font-bold text-white text-base">★ 4.9/5</span>
-              <p className="text-[11px] text-surface-400">+1,730 clientas en Chile</p>
+              <span className="font-bold text-white text-base">Diseño de Autor</span>
+              <p className="text-[11px] text-surface-400">Confección ética en Chile</p>
             </div>
             <div className="h-6 w-px bg-white/20" />
             <div>

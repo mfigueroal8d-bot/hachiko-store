@@ -17,7 +17,7 @@ import {
 const FAQS = [
   {
     q: '¿Cuál es el medio de envío que utilizan?',
-    a: 'Todos nuestros despachos a Santiago y regiones de Chile se realizan exclusivamente a través de Blue Express (envío a domicilio o retiro en Punto Blue Express).',
+    a: 'Todos nuestros despachos a Santiago y regiones de Chile se realizan exclusivamente a través de Blue Express a domicilio.',
   },
   {
     q: '¿Cuánto demora en llegar mi pedido?',
@@ -26,10 +26,6 @@ const FAQS = [
   {
     q: '¿Qué medios de pago aceptan?',
     a: 'Pagas de forma 100% segura por Mercado Pago: tarjetas de crédito (hasta 6 cuotas sin interés según tu banco), tarjetas de débito / Redcompra y dinero en cuenta Mercado Pago.',
-  },
-  {
-    q: '¿Cuándo tengo envío gratis?',
-    a: 'En compras iguales o superiores a $60.000 CLP el despacho por Blue Express es completamente gratis a todo Chile.',
   },
   {
     q: '¿Cómo funcionan los cambios y devoluciones?',
@@ -74,7 +70,7 @@ export default function AyudaPage() {
             Envíos por Blue Express
           </h2>
           <p className="text-xs text-surface-500 group-hover:text-surface-300 leading-relaxed">
-            Despachos exclusivos por Blue Express a todo Chile. Gratis sobre $60.000.
+            Despachos exclusivos por Blue Express a todo Chile.
           </p>
         </Link>
 

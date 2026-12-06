@@ -18,7 +18,7 @@ function ensureLocalFiles() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   if (!fs.existsSync(PRODUCTS_FILE)) {
-    fs.writeFileSync(PRODUCTS_FILE, JSON.stringify(DEFAULT_PRODUCTS, null, 2), 'utf-8');
+    fs.writeFileSync(PRODUCTS_FILE, JSON.stringify([], null, 2), 'utf-8');
   }
   if (!fs.existsSync(CATEGORIES_FILE)) {
     fs.writeFileSync(CATEGORIES_FILE, JSON.stringify(DEFAULT_CATEGORIES, null, 2), 'utf-8');
@@ -95,14 +95,10 @@ export async function getStoreProducts(): Promise<Product[]> {
 
   if (error) {
     console.error('Supabase error fetching products:', error.message);
-    return DEFAULT_PRODUCTS;
+    return [];
   }
 
-  // If DB table is freshly created and still empty, return defaults cleanly
-  if (!data || data.length === 0) {
-    return DEFAULT_PRODUCTS;
-  }
-  return data.map(rowToProduct);
+  return (data || []).map(rowToProduct);
 }
 
 export async function getProductById(id: string): Promise<Product | null> {
@@ -119,7 +115,7 @@ export async function getProductById(id: string): Promise<Product | null> {
     .single();
 
   if (error || !data) {
-    return DEFAULT_PRODUCTS.find((p) => p.id === id) || null;
+    return null;
   }
   return rowToProduct(data);
 }

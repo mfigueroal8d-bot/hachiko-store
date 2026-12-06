@@ -72,7 +72,7 @@ export function Footer() {
               <li><Link href="/#catalogo" className="hover:text-white transition">Vestidos</Link></li>
               <li><Link href="/#catalogo" className="hover:text-white transition">Corsets & Tops</Link></li>
               <li><Link href="/#catalogo" className="hover:text-white transition">Swimwear</Link></li>
-              <li><Link href="/#outfit-inspo" className="hover:text-white transition">Shop The Look</Link></li>
+              <li><Link href="/#nosotros" className="hover:text-white transition">Sobre Hachiko</Link></li>
             </ul>
           </div>
 
