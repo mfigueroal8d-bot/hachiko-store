@@ -5,46 +5,54 @@ import { getSupabaseAdmin } from './supabase';
 
 export const DEFAULT_SITE_TEXTS: SiteTexts = {
   announcements: [
-    'ENVÍOS SOLO POR BLUE EXPRESS A TODO CHILE',
-    'PAGO SEGURO CON MERCADO PAGO • HASTA 6 CUOTAS SIN INTERÉS',
-    'NUEVA COLECCIÓN HACHIKO • BY DANIELA DURÁN',
-    'POLÍTICAS DE CAMBIOS & DEVOLUCIONES HASTA 30 DÍAS',
+    '10% DE DESCUENTO EN TU PRIMERA COMPRA',
+    'ENVÍOS A TODO CHILE POR BLUE EXPRESS',
+    'PAGO SEGURO CON MERCADO PAGO',
+    'CAMBIOS Y DEVOLUCIONES',
   ],
-  heroTag: 'Colección 2026 — By Daniela Durán',
-  heroTitleLine1: 'Statement Wear,',
-  heroTitleLine2: 'Hecho en Chile.',
+  heroTag: 'HACHIKO — BY DANIELA DURÁN',
+  heroTitleLine1: 'Esenciales que',
+  heroTitleLine2: 'hablan por ti.',
   heroSubtitle:
-    'Prendas de autor diseñadas para empoderar tu silueta con elegancia atemporal. Corsets estructurados, vestidos drapeados y calzado en 100% cuero legítimo.',
-  heroPrimaryCta: 'Ver Colección',
-  heroSecondaryCta: 'Tops & Corsets',
+    'Moda femenina de estética minimalista y atemporal. Vestidos, tops, bikinis y piezas seleccionadas con atención en cada detalle.',
+  heroPrimaryCta: 'Nuevos ingresos',
+  heroSecondaryCta: 'Ver tienda',
+  heroImageUrl: '',
   marqueeItems: [
-    'ENVÍOS SOLO POR BLUE EXPRESS A TODO CHILE',
-    'CONFECCIÓN ÉTICA EN CHILE',
-    'PAGO SEGURO CON MERCADO PAGO EN HASTA 6 CUOTAS',
-    'POLÍTICAS DE CAMBIOS & DEVOLUCIONES HASTA 30 DÍAS',
+    'ENVÍOS A TODO CHILE POR BLUE EXPRESS',
+    '10% DE DESCUENTO EN TU PRIMERA COMPRA',
+    'PAGO SEGURO CON MERCADO PAGO',
+    'CAMBIOS Y DEVOLUCIONES',
   ],
-  catalogTag: 'Diseño Exclusivo',
-  catalogTitle: 'Prendas de Temporada',
+  catalogTag: 'Colección',
+  catalogTitle: 'Tienda',
   catalogSubtitle:
-    'Siluetas que favorecen y abrazan tu figura con elegancia y calce perfecto.',
-  storyTitleLine1: '¿Qué es Hachiko?',
-  storyTitleLine2: 'Moda de autor hecha para ti.',
+    'Prendas y accesorios elegidos por su calce, caída y versatilidad.',
+  storySubtitle: 'Founder’s Note',
+  storyTitleLine1: 'Nuestra',
+  storyTitleLine2: 'historia',
   storyParagraph:
-    'Nacimos para desafiar la producción masiva creando piezas únicas que celebran tu figura y te hacen sentir segura y radiante. Cada corset estructurado, vestido drapeado y calzado en cuero legítimo es ideado y confeccionado en Chile con la más alta dedicación.',
-  storyPhotoCaption:
-    'Prendas creadas a mano por artesanas chilenas con amor y dedicación.',
-  storySignature: 'Daniela Durán — Directora Creativa & Fundadora',
-  promoTitle: 'Un regalo especial para tu primera compra',
+    'Hachiko nace de la visión de Daniela Durán: crear una tienda de moda femenina minimalista, auténtica y cercana, donde cada prenda acompañe tu estilo natural con elegancia sin excesos.',
+  storyParagraph2:
+    'Lo que comenzó como un proyecto personal inspirado en la estética limpia, el buen calce y el cuidado por los detalles, hoy cobra vida en cada colección pensada especialmente para ti.',
+  storyPhotoCaption: 'Hachiko — By Daniela Durán',
+  storySignature: 'Daniela Durán — Fundadora',
+  storyImageUrl: '',
+  promoTitle: 'BIENVENIDA A HACHIKO 🖤',
   promoSubtitle:
-    'Queremos que vivas la experiencia Hachiko con un 10% OFF en toda la tienda usando el cupón HACHIKO10.',
-  promoButtonText: 'LO QUIERO',
-  promoDismissText: 'No bb, me lo pierdo.',
+    'Te damos un 10% de descuento para tener tu primera prenda Hachiko',
+  promoButtonText: 'Enviar',
+  promoDismissText: 'Continuar sin descuento',
   footerDescription:
-    'Moda de autor chilena. Diseñado y confeccionado éticamente en Chile.',
-  whatsappNumber: '56987654321',
-  instagramUrl: 'https://instagram.com',
+    'Moda femenina minimalista — By Daniela Durán.',
+  whatsappNumber: '56976689003',
+  contactEmail: 'contactohachiko@gmail.com',
+  instagramHandle: '@tiendahachiko.cl',
+  instagramUrl: 'https://www.instagram.com/tiendahachiko.cl/',
+  instagramImages: [],
 };
 
+const SITE_TEXTS_KEY = 'main_v2';
 const SITE_TEXTS_FILE = path.join(process.cwd(), 'data', 'site-texts.json');
 
 function ensureLocalTextsFile() {
@@ -72,7 +80,7 @@ export async function getSiteTexts(): Promise<SiteTexts> {
   const { data, error } = await supabase
     .from('site_texts')
     .select('data')
-    .eq('id', 'main')
+    .eq('id', SITE_TEXTS_KEY)
     .single();
 
   if (error || !data?.data) {
@@ -94,7 +102,7 @@ export async function saveSiteTexts(texts: SiteTexts): Promise<SiteTexts> {
 
   const { data, error } = await supabase
     .from('site_texts')
-    .upsert({ id: 'main', data: merged }, { onConflict: 'id' })
+    .upsert({ id: SITE_TEXTS_KEY, data: merged }, { onConflict: 'id' })
     .select('data')
     .single();
 

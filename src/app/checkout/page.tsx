@@ -110,7 +110,8 @@ export default function CheckoutPage() {
       if (data.initPoint) {
         window.location.href = data.initPoint;
       } else {
-        router.push(`/checkout/success?orderId=${data.orderId}`);
+        const tokenParam = data.receiptToken ? `&token=${encodeURIComponent(data.receiptToken)}` : '';
+        router.push(`/checkout/success?orderId=${encodeURIComponent(data.orderId)}${tokenParam}`);
       }
     } catch (err: any) {
       console.error(err);
@@ -159,8 +160,8 @@ export default function CheckoutPage() {
                   Envíos solo por Blue Express a todo Chile • Pago por Mercado Pago.
                 </p>
               </div>
-              <div className="flex items-center gap-1 text-xs text-black bg-surface-100 px-2.5 py-1 rounded border border-surface-200 font-bold">
-                <Lock className="w-3.5 h-3.5 text-red-600" />
+              <div className="flex items-center gap-1 text-xs text-black bg-surface-100 px-2.5 py-1 border border-surface-200 font-medium">
+                <Lock className="w-3.5 h-3.5 text-black" />
                 <span>Checkout Seguro</span>
               </div>
             </div>
@@ -347,10 +348,10 @@ export default function CheckoutPage() {
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <strong className="text-sm font-bold text-black">
+                      <strong className="text-sm font-medium text-black">
                         Pago por Mercado Pago
                       </strong>
-                      <span className="text-[10px] bg-red-600 text-white font-bold px-1.5 py-0.5 rounded">
+                      <span className="text-[10px] bg-black text-white font-medium px-2 py-0.5 uppercase tracking-wider">
                         Chile
                       </span>
                     </div>
@@ -366,7 +367,7 @@ export default function CheckoutPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-4 bg-black hover:bg-red-600 text-white font-bold text-xs uppercase tracking-widest rounded transition flex items-center justify-center gap-2 shadow-xl disabled:opacity-50 duration-200"
+                  className="w-full py-4 bg-black hover:bg-surface-800 text-white font-medium text-xs uppercase tracking-[0.2em] transition flex items-center justify-center gap-2 disabled:opacity-50 duration-200"
                 >
                   {isSubmitting ? (
                     <span>Conectando de forma segura...</span>
@@ -426,9 +427,9 @@ export default function CheckoutPage() {
               </div>
 
               {discountAmount > 0 && (
-                <div className="flex justify-between text-red-600 font-bold">
+                <div className="flex justify-between text-black font-medium">
                   <span>Descuento ({discountCode}):</span>
-                  <span>-{formatCLP(discountAmount)}</span>
+                  <span>−{formatCLP(discountAmount)}</span>
                 </div>
               )}
 
@@ -450,21 +451,24 @@ export default function CheckoutPage() {
               </p>
             </div>
 
-            <div className="mt-6 p-4 bg-surface-50 rounded-2xl text-xs text-surface-600 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-black font-bold">
-                <Truck className="w-4 h-4 text-red-600" />
-                <span>Despachos exclusivos vía Blue Express:</span>
+            <div className="mt-6 p-4 bg-ivory border border-surface-200 text-xs text-surface-600 space-y-1.5 font-light">
+              <div className="flex items-center gap-1.5 text-black font-medium">
+                <Truck className="w-4 h-4 text-black" strokeWidth={1.5} />
+                <span>Despachos por Blue Express</span>
               </div>
               <p className="text-[11px] pl-5">
-                • <strong>Región Metropolitana:</strong> 1 a 2 días hábiles vía Blue Express.
+                • <strong className="font-medium text-black">Preparación:</strong> 2 a 3 días hábiles.
               </p>
               <p className="text-[11px] pl-5">
-                • <strong>Regiones:</strong> 2 a 4 días hábiles solo por Blue Express.
+                • <strong className="font-medium text-black">Santiago:</strong> 2 a 4 días hábiles desde el despacho.
+              </p>
+              <p className="text-[11px] pl-5">
+                • <strong className="font-medium text-black">Regiones:</strong> 3 a 7 días hábiles desde el despacho.
               </p>
               <p className="text-[11px] pl-5 pt-1">
                 Al finalizar aceptas nuestras{' '}
-                <Link href="/cambios-y-devoluciones" className="underline hover:text-black font-semibold">
-                  Políticas de Cambios & Devoluciones
+                <Link href="/cambios-y-devoluciones" className="underline hover:text-black font-normal text-black">
+                  Políticas de Cambios y Devoluciones
                 </Link>.
               </p>
             </div>

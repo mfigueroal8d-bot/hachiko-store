@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Order, Product, SiteTexts } from '@/types';
+import { Order, Product, SiteTexts, Review } from '@/types';
 import { formatCLP } from '@/lib/formatters';
 import { useSiteTexts, useRefreshSiteTexts } from '@/context/SiteTextsContext';
 import {
@@ -15,18 +15,18 @@ import {
   Pencil,
   Trash2,
   Upload,
-  CreditCard,
   Package,
   Layers,
   X,
   Lock,
   LogOut,
   Search,
-  Database,
   Check,
   Truck,
   FileText,
   RotateCcw,
+  Star,
+  ExternalLink,
 } from 'lucide-react';
 
 interface CategoryItem {
@@ -35,8 +35,7 @@ interface CategoryItem {
 }
 
 interface SystemStatus {
-  supabaseConnected: boolean;
-  mercadoPagoConnected: boolean;
+  trackingConfigured?: boolean;
 }
 
 export default function AdminPage() {
@@ -47,22 +46,52 @@ export default function AdminPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'products' | 'categories' | 'texts' | 'payments'>('products');
+  const [activeTab, setActiveTab] = useState<'orders' | 'products' | 'categories' | 'texts' | 'reviews'>('products');
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [isUploadingSiteAsset, setIsUploadingSiteAsset] = useState<string | null>(null);
   const defaultSiteTexts = useSiteTexts();
   const refreshGlobalSiteTexts = useRefreshSiteTexts();
   const [siteTextsForm, setSiteTextsForm] = useState<SiteTexts>(defaultSiteTexts);
   const [isSavingTexts, setIsSavingTexts] = useState(false);
   const [textsFeedback, setTextsFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus>({
-    supabaseConnected: false,
-    mercadoPagoConnected: false,
+    trackingConfigured: false,
   });
 
   // Orders State
   const [orders, setOrders] = useState<Order[]>([]);
   const [isOrdersLoading, setIsOrdersLoading] = useState(false);
-  const [orderFilter, setOrderFilter] = useState<'all' | 'approved' | 'pending' | 'shipped'>('all');
+  const [isSyncingTracking, setIsSyncingTracking] = useState(false);
+  const [orderFilter, setOrderFilter] = useState<
+    | 'all'
+    | 'approved'
+    | 'in_process'
+    | 'ready_to_ship'
+    | 'pending'
+    | 'shipped'
+    | 'out_for_delivery'
+    | 'ready_for_pickup'
+    | 'delivered'
+  >('all');
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [orderFeedback, setOrderFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [trackingModalOrder, setTrackingModalOrder] = useState<Order | null>(null);
+  const [trackingForm, setTrackingForm] = useState<{
+    status: Order['status'];
+    trackingNumber: string;
+    trackingCarrier: string;
+    trackingUrl: string;
+    pickupInstructions: string;
+    notifyCustomer: boolean;
+  }>({
+    status: 'shipped',
+    trackingNumber: '',
+    trackingCarrier: 'Blue Express',
+    trackingUrl: '',
+    pickupInstructions: '',
+    notifyCustomer: true,
+  });
+  const [isSavingTracking, setIsSavingTracking] = useState(false);
 
   // Products State
   const [products, setProducts] = useState<Product[]>([]);
@@ -130,7 +159,7 @@ export default function AdminPage() {
       .then((data) => {
         if (!data) return;
         if (data.orders) setOrders(data.orders);
-        if (data.status) setSystemStatus(data.status);
+        if (data.status) setSystemStatus({ trackingConfigured: Boolean(data.status.trackingConfigured) });
       })
       .catch(console.error)
       .finally(() => setIsOrdersLoading(false));
@@ -166,6 +195,65 @@ export default function AdminPage() {
       .catch(console.error);
   }, []);
 
+  // Fetch real customer reviews
+  const fetchReviews = useCallback(() => {
+    fetch('/api/admin/reviews')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.reviews)) setReviews(data.reviews);
+      })
+      .catch(console.error);
+  }, []);
+
+  const handleDeleteReview = async (id: string) => {
+    if (!confirm('¿Eliminar esta opinión de la tienda?')) return;
+    try {
+      const res = await fetch(`/api/admin/reviews?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setReviews((prev) => prev.filter((r) => r.id !== id));
+      }
+    } catch {
+      alert('Error al eliminar la opinión');
+    }
+  };
+
+  const handleUploadSiteImage = async (
+    targetField: 'heroImageUrl' | 'storyImageUrl' | 'instagramImages',
+    files: FileList | null
+  ) => {
+    if (!files || files.length === 0) return;
+    setIsUploadingSiteAsset(targetField);
+    try {
+      const uploaded: string[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const formData = new FormData();
+        formData.append('file', files[i]);
+        const res = await fetch('/api/admin/upload', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (data.url) uploaded.push(data.url);
+      }
+      if (uploaded.length > 0) {
+        if (targetField === 'instagramImages') {
+          setSiteTextsForm((prev) => ({
+            ...prev,
+            instagramImages: [...(prev.instagramImages || []), ...uploaded].slice(0, 8),
+          }));
+        } else {
+          setSiteTextsForm((prev) => ({
+            ...prev,
+            [targetField]: uploaded[0],
+          }));
+        }
+      }
+    } catch {
+      alert('Error al subir imagen');
+    } finally {
+      setIsUploadingSiteAsset(null);
+    }
+  };
+
   // Check session on mount
   useEffect(() => {
     fetch('/api/admin/auth')
@@ -176,11 +264,12 @@ export default function AdminPage() {
           fetchOrders();
           fetchProductsAndCategories();
           fetchSiteTexts();
+          fetchReviews();
         }
       })
       .catch(console.error)
       .finally(() => setIsCheckingAuth(false));
-  }, [fetchOrders, fetchProductsAndCategories, fetchSiteTexts]);
+  }, [fetchOrders, fetchProductsAndCategories, fetchSiteTexts, fetchReviews]);
 
   // Handle login
   const handleLogin = async (e: React.FormEvent) => {
@@ -200,6 +289,7 @@ export default function AdminPage() {
         fetchOrders();
         fetchProductsAndCategories();
         fetchSiteTexts();
+        fetchReviews();
       } else {
         setLoginError(data.error || 'Contraseña incorrecta.');
       }
@@ -218,17 +308,104 @@ export default function AdminPage() {
   // Update order status
   const handleOrderStatusChange = async (orderId: string, newStatus: Order['status']) => {
     setUpdatingOrderId(orderId);
+    setOrderFeedback(null);
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: newStatus, notifyCustomer: true }),
       });
-      if (res.ok) fetchOrders();
+      const data = await res.json();
+      if (res.ok) {
+        fetchOrders();
+        const emailNote = data.emailSent
+          ? ' y aviso enviado por correo a la clienta.'
+          : '.';
+        setOrderFeedback({ text: `Estado actualizado correctamente${emailNote}` });
+        setTimeout(() => setOrderFeedback(null), 5000);
+      } else {
+        setOrderFeedback({ text: data.error || 'No se pudo actualizar el pedido.', isError: true });
+      }
     } catch (e) {
       console.error(e);
+      setOrderFeedback({ text: 'Error de conexión al actualizar el pedido.', isError: true });
     } finally {
       setUpdatingOrderId(null);
+    }
+  };
+
+  const handleOpenTrackingModal = (order: Order) => {
+    setTrackingModalOrder(order);
+    setTrackingForm({
+      status:
+        order.status === 'approved' || order.status === 'in_process' || order.status === 'ready_to_ship'
+          ? 'shipped'
+          : order.status,
+      trackingNumber: order.trackingNumber || '',
+      trackingCarrier: order.trackingCarrier || 'Blue Express',
+      trackingUrl: order.trackingUrl || '',
+      pickupInstructions: order.pickupInstructions || '',
+      notifyCustomer: true,
+    });
+  };
+
+  const handleSyncCarrierTracking = async () => {
+    setIsSyncingTracking(true);
+    setOrderFeedback(null);
+    try {
+      const res = await fetch('/api/cron/sync-tracking', { method: 'POST' });
+      const data = await res.json();
+      setOrderFeedback({
+        text: data.message || 'Sincronización finalizada.',
+        isError: !data.ok,
+      });
+      if (data.ok) fetchOrders();
+      setTimeout(() => setOrderFeedback(null), 6000);
+    } catch {
+      setOrderFeedback({ text: 'Error al sincronizar seguimiento.', isError: true });
+    } finally {
+      setIsSyncingTracking(false);
+    }
+  };
+
+  const handleSaveTracking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trackingModalOrder) return;
+    setIsSavingTracking(true);
+    setOrderFeedback(null);
+    try {
+      const res = await fetch(`/api/orders/${trackingModalOrder.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: trackingForm.status,
+          trackingNumber: trackingForm.trackingNumber.trim(),
+          trackingCarrier: trackingForm.trackingCarrier.trim() || 'Blue Express',
+          trackingUrl: trackingForm.trackingUrl.trim(),
+          pickupInstructions: trackingForm.pickupInstructions.trim(),
+          notifyCustomer: trackingForm.notifyCustomer,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setTrackingModalOrder(null);
+        fetchOrders();
+        const emailInfo = !trackingForm.notifyCustomer
+          ? ' (sin notificación por correo).'
+          : data.emailSent
+          ? ' y correo de seguimiento enviado a la clienta.'
+          : '.';
+        setOrderFeedback({
+          text: `Pedido ${trackingModalOrder.orderNumber} guardado${emailInfo}`,
+        });
+        setTimeout(() => setOrderFeedback(null), 6000);
+      } else {
+        setOrderFeedback({ text: data.error || 'Error guardando seguimiento.', isError: true });
+      }
+    } catch {
+      setOrderFeedback({ text: 'Error de conexión al guardar seguimiento.', isError: true });
+    } finally {
+      setIsSavingTracking(false);
     }
   };
 
@@ -391,9 +568,9 @@ export default function AdminPage() {
       isNewArrival: productForm.isNewArrival,
       isBestSeller: productForm.isBestSeller,
       inStock: productForm.inStock,
-      rating: editingProduct?.rating || 5.0,
+      rating: editingProduct?.rating || 0,
       reviewsCount: editingProduct?.reviewsCount || 0,
-      madeIn: editingProduct?.madeIn || 'Hecho en Chile',
+      madeIn: editingProduct?.madeIn || 'Hachiko Chile',
     };
 
     try {
@@ -614,7 +791,11 @@ export default function AdminPage() {
   }
 
   const totalSales = orders
-    .filter((o) => o.status === 'approved' || o.status === 'shipped' || o.status === 'delivered')
+    .filter((o) =>
+      ['approved', 'in_process', 'ready_to_ship', 'shipped', 'out_for_delivery', 'ready_for_pickup', 'delivered'].includes(
+        o.status
+      )
+    )
     .reduce((sum, o) => sum + o.total, 0);
 
   const filteredOrders = orders.filter((o) => {
@@ -657,6 +838,7 @@ export default function AdminPage() {
             onClick={() => {
               fetchOrders();
               fetchProductsAndCategories();
+              fetchReviews();
             }}
             className="px-4 py-2 bg-surface-100 hover:bg-black hover:text-white text-black text-xs font-bold uppercase tracking-wider rounded-full flex items-center gap-1.5 transition"
           >
@@ -713,17 +895,17 @@ export default function AdminPage() {
           }`}
         >
           <FileText className="w-4 h-4" />
-          <span>Textos del Sitio</span>
+          <span>Textos & Fotos</span>
         </button>
 
         <button
-          onClick={() => setActiveTab('payments')}
+          onClick={() => setActiveTab('reviews')}
           className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition whitespace-nowrap ${
-            activeTab === 'payments' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
+            activeTab === 'reviews' ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
           }`}
         >
-          <CreditCard className="w-4 h-4" />
-          <span>Conexiones & Pagos</span>
+          <Star className="w-4 h-4" />
+          <span>Opiniones ({reviews.length})</span>
         </button>
       </div>
 
@@ -999,54 +1181,84 @@ export default function AdminPage() {
             <div className="bg-white p-5 rounded-2xl border border-surface-200 shadow-sm">
               <span className="text-xs text-surface-500 uppercase tracking-wider font-bold">Por Despachar</span>
               <p className="text-2xl font-bold text-red-600 mt-1">
-                {orders.filter((o) => o.status === 'approved' || o.status === 'in_process').length}
+                {
+                  orders.filter((o) =>
+                    ['approved', 'in_process', 'ready_to_ship'].includes(o.status)
+                  ).length
+                }
               </p>
-              <span className="text-[11px] text-surface-500">Listos para Blue Express</span>
+              <span className="text-[11px] text-surface-500">Confirmados / listos para envío</span>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-surface-200 shadow-sm">
-              <span className="text-xs text-surface-500 uppercase tracking-wider font-bold">Despachados / Entregados</span>
+              <span className="text-xs text-surface-500 uppercase tracking-wider font-bold">En Ruta / Entregados</span>
               <p className="text-2xl font-bold text-black mt-1">
-                {orders.filter((o) => o.status === 'shipped' || o.status === 'delivered').length}
+                {
+                  orders.filter((o) =>
+                    ['shipped', 'out_for_delivery', 'ready_for_pickup', 'delivered'].includes(o.status)
+                  ).length
+                }
               </p>
-              <span className="text-[11px] text-surface-400">En ruta vía Blue Express</span>
+              <span className="text-[11px] text-surface-400">Despachados vía Blue Express</span>
             </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-surface-200 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-surface-200 flex gap-2 flex-wrap">
-              <button
-                onClick={() => setOrderFilter('all')}
-                className={`px-3 py-1 text-xs font-bold rounded-full ${
-                  orderFilter === 'all' ? 'bg-black text-white' : 'bg-surface-100 text-surface-600'
+            {orderFeedback && (
+              <div
+                className={`px-4 py-3 text-xs font-medium border-b border-surface-200 ${
+                  orderFeedback.isError ? 'bg-red-50 text-red-700' : 'bg-black text-white'
                 }`}
               >
-                Todos ({orders.length})
-              </button>
-              <button
-                onClick={() => setOrderFilter('approved')}
-                className={`px-3 py-1 text-xs font-bold rounded-full ${
-                  orderFilter === 'approved' ? 'bg-black text-white' : 'bg-surface-100 text-surface-600'
-                }`}
-              >
-                Pagados ({orders.filter((o) => o.status === 'approved').length})
-              </button>
-              <button
-                onClick={() => setOrderFilter('pending')}
-                className={`px-3 py-1 text-xs font-bold rounded-full ${
-                  orderFilter === 'pending' ? 'bg-black text-white' : 'bg-surface-100 text-surface-600'
-                }`}
-              >
-                Pendientes ({orders.filter((o) => o.status === 'pending').length})
-              </button>
-              <button
-                onClick={() => setOrderFilter('shipped')}
-                className={`px-3 py-1 text-xs font-bold rounded-full ${
-                  orderFilter === 'shipped' ? 'bg-black text-white' : 'bg-surface-100 text-surface-600'
-                }`}
-              >
-                Despachados ({orders.filter((o) => o.status === 'shipped').length})
-              </button>
+                {orderFeedback.text}
+              </div>
+            )}
+
+            <div className="p-4 border-b border-surface-200 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex gap-2 flex-wrap">
+                {(
+                  [
+                    ['all', 'Todos'],
+                    ['approved', 'Pagados'],
+                    ['in_process', 'En preparación'],
+                    ['ready_to_ship', 'Listos p/ envío'],
+                    ['shipped', 'Enviados'],
+                    ['out_for_delivery', 'En reparto'],
+                    ['ready_for_pickup', 'Listos p/ retiro'],
+                    ['delivered', 'Entregados'],
+                    ['pending', 'Pendientes'],
+                  ] as const
+                ).map(([key, label]) => {
+                  const count =
+                    key === 'all' ? orders.length : orders.filter((o) => o.status === key).length;
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => setOrderFilter(key)}
+                      className={`px-3 py-1 text-xs font-bold rounded-full ${
+                        orderFilter === key
+                          ? 'bg-black text-white'
+                          : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
+                      }`}
+                    >
+                      {label} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {systemStatus.trackingConfigured && (
+                <button
+                  type="button"
+                  onClick={handleSyncCarrierTracking}
+                  disabled={isSyncingTracking}
+                  className="px-3.5 py-1.5 bg-surface-100 hover:bg-black hover:text-white text-black rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition disabled:opacity-50"
+                  title="Consultar estado actual de envíos activos en Blue Express"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingTracking ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingTracking ? 'Sincronizando...' : 'Sincronizar envíos'}</span>
+                </button>
+              )}
             </div>
 
             {isOrdersLoading ? (
@@ -1064,8 +1276,8 @@ export default function AdminPage() {
                       <th className="p-3.5">Blue Express (Chile)</th>
                       <th className="p-3.5">Prendas</th>
                       <th className="p-3.5">Total</th>
-                      <th className="p-3.5">Estado</th>
-                      <th className="p-3.5">Acción Envío</th>
+                      <th className="p-3.5">Estado & Seguimiento</th>
+                      <th className="p-3.5">Gestión</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-200">
@@ -1105,42 +1317,89 @@ export default function AdminPage() {
                         </td>
                         <td className="p-3.5 font-bold text-black whitespace-nowrap">{formatCLP(order.total)}</td>
                         <td className="p-3.5 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                              order.status === 'approved' || order.status === 'shipped' || order.status === 'delivered'
-                                ? 'bg-black text-white'
+                          <div className="space-y-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                ['approved', 'shipped', 'out_for_delivery', 'ready_for_pickup', 'delivered'].includes(
+                                  order.status
+                                )
+                                  ? 'bg-black text-white'
+                                  : order.status === 'in_process' || order.status === 'ready_to_ship'
+                                  ? 'bg-surface-800 text-white'
+                                  : order.status === 'pending'
+                                  ? 'bg-surface-200 text-black'
+                                  : 'bg-red-600 text-white'
+                              }`}
+                            >
+                              {order.status === 'approved' && <CheckCircle2 className="w-3 h-3 text-red-500" />}
+                              {order.status === 'pending' && <AlertCircle className="w-3 h-3" />}
+                              {order.status === 'approved'
+                                ? 'Pago confirmado'
+                                : order.status === 'in_process'
+                                ? 'En preparación'
+                                : order.status === 'ready_to_ship'
+                                ? 'Listo p/ envío'
                                 : order.status === 'pending'
-                                ? 'bg-surface-200 text-black'
-                                : 'bg-red-600 text-white'
-                            }`}
-                          >
-                            {order.status === 'approved' && <CheckCircle2 className="w-3 h-3 text-red-500" />}
-                            {order.status === 'pending' && <AlertCircle className="w-3 h-3" />}
-                            {order.status === 'approved'
-                              ? 'Pagado MP'
-                              : order.status === 'pending'
-                              ? 'Pendiente'
-                              : order.status === 'shipped'
-                              ? 'Despachado BX'
-                              : order.status === 'delivered'
-                              ? 'Entregado'
-                              : order.status}
-                          </span>
+                                ? 'Pendiente'
+                                : order.status === 'shipped'
+                                ? 'Enviado BX'
+                                : order.status === 'out_for_delivery'
+                                ? 'En reparto'
+                                : order.status === 'ready_for_pickup'
+                                ? 'Listo p/ retiro'
+                                : order.status === 'delivered'
+                                ? 'Entregado'
+                                : order.status}
+                            </span>
+
+                            {order.trackingNumber && (
+                              <div className="flex items-center gap-1 text-[11px] font-mono text-surface-700">
+                                <Truck className="w-3 h-3 text-black flex-shrink-0" />
+                                {order.trackingUrl ? (
+                                  <a
+                                    href={order.trackingUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="underline hover:text-black inline-flex items-center gap-0.5"
+                                    title="Abrir rastreo Blue Express"
+                                  >
+                                    <span>{order.trackingNumber}</span>
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                ) : (
+                                  <span>{order.trackingNumber}</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td className="p-3.5 whitespace-nowrap">
-                          <select
-                            value={order.status}
-                            disabled={updatingOrderId === order.id}
-                            onChange={(e) => handleOrderStatusChange(order.id, e.target.value as any)}
-                            className="text-xs bg-surface-50 border border-surface-300 rounded px-2 py-1 focus:outline-none focus:border-black font-semibold"
-                          >
-                            <option value="pending">Pendiente</option>
-                            <option value="approved">Pagado (Aprobado)</option>
-                            <option value="in_process">En preparación</option>
-                            <option value="shipped">Despachado (Blue Express)</option>
-                            <option value="delivered">Entregado</option>
-                            <option value="rejected">Rechazado</option>
-                          </select>
+                          <div className="flex flex-col gap-1.5">
+                            <select
+                              value={order.status}
+                              disabled={updatingOrderId === order.id}
+                              onChange={(e) => handleOrderStatusChange(order.id, e.target.value as any)}
+                              className="text-xs bg-surface-50 border border-surface-300 rounded px-2 py-1 focus:outline-none focus:border-black font-semibold"
+                            >
+                              <option value="pending">Pendiente</option>
+                              <option value="approved">Pago confirmado</option>
+                              <option value="in_process">En preparación</option>
+                              <option value="ready_to_ship">Listo para envío</option>
+                              <option value="shipped">Enviado (Blue Express)</option>
+                              <option value="out_for_delivery">En reparto hoy</option>
+                              <option value="ready_for_pickup">Listo para retiro</option>
+                              <option value="delivered">Entregado</option>
+                              <option value="rejected">Rechazado</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenTrackingModal(order)}
+                              className="px-2.5 py-1 bg-black hover:bg-surface-800 text-white rounded text-[10px] font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition"
+                            >
+                              <Truck className="w-3 h-3" />
+                              <span>{order.trackingNumber ? 'Editar seguimiento' : '+ N° Seguimiento'}</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1217,7 +1476,7 @@ export default function AdminPage() {
                     type="text"
                     value={siteTextsForm.heroPrimaryCta}
                     onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroPrimaryCta: e.target.value })}
-                    className="w-full px-3 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                    className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
                   />
                 </div>
                 <div>
@@ -1226,7 +1485,7 @@ export default function AdminPage() {
                     type="text"
                     value={siteTextsForm.heroSecondaryCta}
                     onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroSecondaryCta: e.target.value })}
-                    className="w-full px-3 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                    className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
                   />
                 </div>
               </div>
@@ -1256,6 +1515,39 @@ export default function AdminPage() {
                 value={siteTextsForm.heroSubtitle}
                 onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroSubtitle: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+              />
+            </div>
+            <div className="pt-2 border-t border-surface-100 space-y-2">
+              <label className="block font-bold text-black uppercase tracking-wider">
+                Foto de portada (opcional — déjalo vacío para diseño negro minimalista)
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{isUploadingSiteAsset === 'heroImageUrl' ? 'Subiendo...' : 'Subir foto portada'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleUploadSiteImage('heroImageUrl', e.target.files)}
+                  />
+                </label>
+                {siteTextsForm.heroImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setSiteTextsForm({ ...siteTextsForm, heroImageUrl: '' })}
+                    className="px-3 py-2 text-xs text-surface-600 hover:text-black underline"
+                  >
+                    Quitar foto
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                placeholder="URL de foto de portada (https://...)"
+                value={siteTextsForm.heroImageUrl || ''}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroImageUrl: e.target.value })}
+                className="w-full px-3.5 py-2 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
               />
             </div>
           </div>
@@ -1335,12 +1627,21 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* 4. Historia de Marca */}
+          {/* 4. Historia de Marca / Nosotros */}
           <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
             <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
-              4. Sección &ldquo;Sobre Hachiko&rdquo;
+              4. Sección &ldquo;Nosotros / Nuestra Historia&rdquo; (Founder&apos;s Note)
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Etiqueta superior</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.storySubtitle || ''}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, storySubtitle: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+                />
+              </div>
               <div>
                 <label className="block font-bold text-black uppercase tracking-wider mb-1">Título Línea 1</label>
                 <input
@@ -1361,7 +1662,7 @@ export default function AdminPage() {
               </div>
             </div>
             <div>
-              <label className="block font-bold text-black uppercase tracking-wider mb-1">Historia principal</label>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">Historia — Párrafo 1</label>
               <textarea
                 rows={3}
                 value={siteTextsForm.storyParagraph}
@@ -1369,9 +1670,18 @@ export default function AdminPage() {
                 className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
               />
             </div>
+            <div>
+              <label className="block font-bold text-black uppercase tracking-wider mb-1">Historia — Párrafo 2</label>
+              <textarea
+                rows={3}
+                value={siteTextsForm.storyParagraph2 || ''}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, storyParagraph2: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
+              />
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block font-bold text-black uppercase tracking-wider mb-1">Texto sobre la foto</label>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Pie de foto / Frase</label>
                 <input
                   type="text"
                   value={siteTextsForm.storyPhotoCaption}
@@ -1380,7 +1690,7 @@ export default function AdminPage() {
                 />
               </div>
               <div>
-                <label className="block font-bold text-black uppercase tracking-wider mb-1">Firma</label>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Firma de la fundadora</label>
                 <input
                   type="text"
                   value={siteTextsForm.storySignature}
@@ -1388,6 +1698,39 @@ export default function AdminPage() {
                   className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
                 />
               </div>
+            </div>
+            <div className="pt-2 border-t border-surface-100 space-y-2">
+              <label className="block font-bold text-black uppercase tracking-wider">
+                Foto de la fundadora / marca (opcional)
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{isUploadingSiteAsset === 'storyImageUrl' ? 'Subiendo...' : 'Subir foto fundadora'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleUploadSiteImage('storyImageUrl', e.target.files)}
+                  />
+                </label>
+                {siteTextsForm.storyImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setSiteTextsForm({ ...siteTextsForm, storyImageUrl: '' })}
+                    className="px-3 py-2 text-xs text-surface-600 hover:text-black underline"
+                  >
+                    Quitar foto
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                placeholder="URL de foto de la fundadora (https://...)"
+                value={siteTextsForm.storyImageUrl || ''}
+                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, storyImageUrl: e.target.value })}
+                className="w-full px-3.5 py-2 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
+              />
             </div>
           </div>
 
@@ -1436,10 +1779,10 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* 6. Footer & Contacto */}
+          {/* 6. Footer, Contacto e Instagram */}
           <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
             <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
-              6. Pie de Página & Redes de Contacto
+              6. Pie de Página, Contacto Oficial & Galería Instagram
             </h3>
             <div>
               <label className="block font-bold text-black uppercase tracking-wider mb-1">Descripción en Footer</label>
@@ -1453,12 +1796,30 @@ export default function AdminPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-bold text-black uppercase tracking-wider mb-1">
-                  WhatsApp (solo números con código país, ej: 56987654321)
+                  WhatsApp (solo números con código país, ej: 56976689003)
                 </label>
                 <input
                   type="text"
                   value={siteTextsForm.whatsappNumber}
                   onChange={(e) => setSiteTextsForm({ ...siteTextsForm, whatsappNumber: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Correo de contacto</label>
+                <input
+                  type="email"
+                  value={siteTextsForm.contactEmail || ''}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, contactEmail: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">Usuario de Instagram</label>
+                <input
+                  type="text"
+                  value={siteTextsForm.instagramHandle || ''}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, instagramHandle: e.target.value })}
                   className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono"
                 />
               </div>
@@ -1471,6 +1832,44 @@ export default function AdminPage() {
                   className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono"
                 />
               </div>
+            </div>
+
+            <div className="pt-3 border-t border-surface-100 space-y-2">
+              <label className="block font-bold text-black uppercase tracking-wider">
+                Fotos reales para la galería de Instagram ({(siteTextsForm.instagramImages || []).length}/8)
+              </label>
+              <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
+                <Upload className="w-3.5 h-3.5" />
+                <span>{isUploadingSiteAsset === 'instagramImages' ? 'Subiendo...' : 'Subir fotos de Instagram'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => handleUploadSiteImage('instagramImages', e.target.files)}
+                />
+              </label>
+              {(siteTextsForm.instagramImages || []).length > 0 && (
+                <div className="flex flex-wrap gap-2.5 pt-2">
+                  {(siteTextsForm.instagramImages || []).map((img, i) => (
+                    <div key={`${img}-${i}`} className="relative w-16 h-16 bg-surface-100 overflow-hidden border border-surface-200">
+                      <Image src={img} alt="IG" fill className="object-cover" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSiteTextsForm((prev) => ({
+                            ...prev,
+                            instagramImages: (prev.instagramImages || []).filter((_, idx) => idx !== i),
+                          }))
+                        }
+                        className="absolute top-0.5 right-0.5 p-0.5 bg-black/80 text-white rounded-full"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1486,83 +1885,196 @@ export default function AdminPage() {
         </form>
       )}
 
-      {/* TAB 5: CONNECTIONS & PAYMENTS */}
-      {activeTab === 'payments' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-fade-in">
-          {/* Supabase Status */}
-          <div className="bg-white p-7 rounded-2xl border border-surface-200 shadow-sm space-y-5">
-            <div className="flex items-center justify-between pb-4 border-b border-surface-200">
-              <div className="flex items-center gap-3">
-                <div className="p-3 bg-black text-white rounded-full">
-                  <Database className="w-5 h-5 text-red-500" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-serif font-bold text-black">Base de Datos Supabase</h2>
-                  <p className="text-xs text-surface-500">Productos, categorías, fotos y pedidos persistentes.</p>
-                </div>
-              </div>
-              <span
-                className={`px-3 py-1 rounded-full text-[11px] font-bold ${
-                  systemStatus.supabaseConnected ? 'bg-black text-white' : 'bg-red-50 text-red-700'
-                }`}
-              >
-                {systemStatus.supabaseConnected ? 'Conectado' : 'Modo Local'}
-              </span>
-            </div>
-
-            <p className="text-xs text-surface-600 leading-relaxed">
-              Cuando está conectado en Vercel, todo lo que la dueña cree o edite desde este panel (prendas, fotos, precios y categorías) se guarda automáticamente en Supabase sin tener que entrar nunca a la base de datos.
+      {/* TAB: REVIEWS MODERATION */}
+      {activeTab === 'reviews' && (
+        <div className="space-y-6 animate-fade-in">
+          <div>
+            <h2 className="text-xl font-serif font-bold text-black">Opiniones de Clientas ({reviews.length})</h2>
+            <p className="text-xs text-surface-500 mt-0.5">
+              Revisa o elimina las opiniones enviadas por tus clientas en la tienda.
             </p>
-
-            {!systemStatus.supabaseConnected && (
-              <div className="p-4 bg-surface-50 rounded-xl text-[11px] text-surface-700 space-y-2">
-                <p className="font-bold text-black">Variables pendientes en Vercel / .env.local:</p>
-                <div className="bg-black text-white p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto">
-                  <div>NEXT_PUBLIC_SUPABASE_URL=https://xxx.supabase.co</div>
-                  <div>NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...</div>
-                  <div>SUPABASE_SERVICE_ROLE_KEY=eyJ...</div>
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Mercado Pago & Blue Express Status */}
-          <div className="bg-white p-7 rounded-2xl border border-surface-200 shadow-sm space-y-5">
-            <div className="flex items-center justify-between pb-4 border-b border-surface-200">
-              <div className="flex items-center gap-3">
-                <div className="p-3 bg-black text-white rounded-full">
-                  <CreditCard className="w-5 h-5 text-red-500" />
+          {reviews.length === 0 ? (
+            <div className="bg-white p-12 rounded-2xl border border-surface-200 text-center text-xs text-surface-500">
+              Todavía no hay opiniones publicadas por clientas.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="bg-white p-5 rounded-2xl border border-surface-200 flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div>
+                        <p className="text-xs font-bold text-black">{rev.author}</p>
+                        <p className="text-[11px] text-surface-500">
+                          {rev.productName} {rev.instagramHandle ? `· ${rev.instagramHandle}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleDeleteReview(rev.id)}
+                        className="p-2 text-surface-400 hover:text-red-600 transition"
+                        title="Eliminar opinión"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-surface-700 italic leading-relaxed">
+                      &ldquo;{rev.comment}&rdquo;
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-surface-400 pt-2 border-t border-surface-100">
+                    <span>{'★'.repeat(rev.rating)} ({rev.rating}/5)</span>
+                    <span>{rev.date}</span>
+                  </div>
                 </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODAL: ORDER TRACKING & STATUS */}
+      {trackingModalOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-white max-w-lg w-full p-6 sm:p-8 rounded-3xl shadow-2xl relative my-8 animate-fade-in">
+            <button
+              onClick={() => setTrackingModalOrder(null)}
+              className="absolute top-5 right-5 p-2 text-surface-400 hover:text-black rounded-full"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-xl font-serif font-bold text-black mb-1">
+              Seguimiento — {trackingModalOrder.orderNumber}
+            </h3>
+            <p className="text-xs text-surface-500 mb-6">
+              {trackingModalOrder.customer.firstName} {trackingModalOrder.customer.lastName} ·{' '}
+              {trackingModalOrder.customer.commune}, {trackingModalOrder.customer.region}
+            </p>
+
+            <form onSubmit={handleSaveTracking} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider mb-1">
+                  Estado del pedido
+                </label>
+                <select
+                  value={trackingForm.status}
+                  onChange={(e) =>
+                    setTrackingForm({ ...trackingForm, status: e.target.value as Order['status'] })
+                  }
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-semibold text-black"
+                >
+                  <option value="pending">Pendiente</option>
+                  <option value="approved">Pago confirmado</option>
+                  <option value="in_process">En preparación</option>
+                  <option value="ready_to_ship">Pedido listo para envío</option>
+                  <option value="shipped">Enviado (Blue Express)</option>
+                  <option value="out_for_delivery">En reparto hoy</option>
+                  <option value="ready_for_pickup">Listo para retiro</option>
+                  <option value="delivered">Entregado</option>
+                  <option value="rejected">Rechazado</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <h2 className="text-lg font-serif font-bold text-black">Mercado Pago Chile</h2>
-                  <p className="text-xs text-surface-500">Pagos en CLP, débito, crédito y cuotas sin interés.</p>
+                  <label className="block font-bold text-black uppercase tracking-wider mb-1">
+                    Empresa de envío
+                  </label>
+                  <select
+                    value={trackingForm.trackingCarrier}
+                    onChange={(e) =>
+                      setTrackingForm({ ...trackingForm, trackingCarrier: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-semibold text-black"
+                  >
+                    <option value="Blue Express">Blue Express</option>
+                    <option value="Starken">Starken</option>
+                    <option value="Chilexpress">Chilexpress</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-black uppercase tracking-wider mb-1">
+                    N° de seguimiento
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ej: 1234567890"
+                    value={trackingForm.trackingNumber}
+                    onChange={(e) =>
+                      setTrackingForm({ ...trackingForm, trackingNumber: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono font-semibold text-black"
+                  />
                 </div>
               </div>
-              <span
-                className={`px-3 py-1 rounded-full text-[11px] font-bold ${
-                  systemStatus.mercadoPagoConnected ? 'bg-black text-white' : 'bg-surface-100 text-black'
-                }`}
-              >
-                {systemStatus.mercadoPagoConnected ? 'Producción Activa' : 'Modo Simulación'}
-              </span>
-            </div>
 
-            <div className="flex items-start gap-2.5 p-3.5 bg-surface-50 rounded-xl text-xs text-surface-700">
-              <Truck className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
-              <span>
-                <strong>Envíos exclusivos por Blue Express:</strong> Tarifas por región configuradas en el checkout.
-              </span>
-            </div>
-
-            {!systemStatus.mercadoPagoConnected && (
-              <div className="p-4 bg-surface-50 rounded-xl text-[11px] text-surface-700 space-y-2">
-                <p className="font-bold text-black">Para cobrar dinero real con Mercado Pago:</p>
-                <div className="bg-black text-white p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto">
-                  <div>MERCADOPAGO_ACCESS_TOKEN=APP_USR-...</div>
-                  <div>NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY=APP_USR-...</div>
-                </div>
+              <div>
+                <label className="block font-bold text-surface-500 uppercase tracking-wider mb-1">
+                  Link de rastreo personalizado (opcional — se genera automático para Blue Express)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://www.blue.cl/seguimiento/..."
+                  value={trackingForm.trackingUrl}
+                  onChange={(e) =>
+                    setTrackingForm({ ...trackingForm, trackingUrl: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
+                />
               </div>
-            )}
+
+              <div>
+                <label className="block font-bold text-surface-500 uppercase tracking-wider mb-1">
+                  Instrucciones de retiro (opcional — si el estado es &ldquo;Listo para retiro&rdquo;)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: Punto Blue Providencia, Av. Providencia 1234 (lun-vie 9:00-19:00)"
+                  value={trackingForm.pickupInstructions}
+                  onChange={(e) =>
+                    setTrackingForm({ ...trackingForm, pickupInstructions: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black text-xs"
+                />
+              </div>
+
+              <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackingForm.notifyCustomer}
+                  onChange={(e) =>
+                    setTrackingForm({ ...trackingForm, notifyCustomer: e.target.checked })
+                  }
+                  className="w-4 h-4 rounded text-black"
+                />
+                <span className="font-medium text-black">
+                  Enviar correo automático a {trackingModalOrder.customer.email} con el nuevo estado y código
+                </span>
+              </label>
+
+              <div className="pt-4 border-t border-surface-200 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setTrackingModalOrder(null)}
+                  className="px-5 py-2.5 rounded-full text-surface-600 hover:bg-surface-100 font-bold text-xs uppercase tracking-wider"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingTracking}
+                  className="px-6 py-2.5 bg-black hover:bg-red-600 text-white rounded-full font-bold text-xs uppercase tracking-wider transition shadow-lg disabled:opacity-50"
+                >
+                  {isSavingTracking ? 'Guardando...' : 'Guardar seguimiento'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

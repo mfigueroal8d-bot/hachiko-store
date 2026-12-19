@@ -1,41 +1,62 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getOrderById, updateOrderStatus } from '@/lib/orders';
+import {
+  getOrderById,
+  hasOrderBeenPaid,
+  updateOrderDetails,
+  updateOrderStatus,
+} from '@/lib/orders';
 import { getPaymentInfo } from '@/lib/mercadopago';
 import { verifyMercadoPagoSignature } from '@/lib/security/signature';
 import { rateLimit } from '@/lib/security/rateLimit';
+import { sendOrderConfirmationEmails } from '@/lib/mailer';
 
 export async function POST(req: NextRequest) {
   try {
-    // 1. RATE LIMIT WEBHOOKS: Max 60 requests per minute
     const limiter = rateLimit(req, 60, 60000);
     if (!limiter.success) {
       return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
     }
 
     const { searchParams } = new URL(req.url);
-    const topic = searchParams.get('topic') || searchParams.get('type');
-    const id = searchParams.get('id') || searchParams.get('data.id');
+    const rawBody = await req.text().catch(() => '');
+    let parsedBody: any = null;
+    if (rawBody) {
+      try {
+        parsedBody = JSON.parse(rawBody);
+      } catch {
+        parsedBody = null;
+      }
+    }
 
-    // 2. SIGNATURE CHECK IF SECRET CONFIGURED
+    const rawAction = typeof parsedBody?.action === 'string' ? parsedBody.action : '';
+    const topic =
+      searchParams.get('topic') ||
+      searchParams.get('type') ||
+      (typeof parsedBody?.type === 'string' ? parsedBody.type : null) ||
+      (typeof parsedBody?.topic === 'string' ? parsedBody.topic : null) ||
+      (rawAction.startsWith('payment.') ? 'payment' : null);
+
+    const queryDataId = searchParams.get('data.id') || searchParams.get('id');
+    const bodyDataId =
+      parsedBody?.data?.id !== undefined ? String(parsedBody.data.id) : null;
+    const id = queryDataId || bodyDataId;
+
     const webhookSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET || '';
     if (webhookSecret) {
       const signatureHeader = req.headers.get('x-signature');
       const requestId = req.headers.get('x-request-id');
-      const rawBody = await req.clone().text();
 
       const isValid = verifyMercadoPagoSignature(
         signatureHeader,
         requestId,
-        rawBody,
+        queryDataId || bodyDataId,
         webhookSecret
       );
       if (!isValid) {
-        console.warn('⚠️ Webhook signature verification failed');
+        console.warn('Webhook signature verification failed');
         return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
       }
     }
-
-    console.log(`🔔 Webhook Mercado Pago validado: topic=${topic}, id=${id}`);
 
     if (topic === 'payment' && id) {
       const paymentInfo = await getPaymentInfo(id);
@@ -47,11 +68,44 @@ export async function POST(req: NextRequest) {
           const existingOrder = await getOrderById(orderId);
           if (existingOrder) {
             if (status === 'approved') {
-              await updateOrderStatus(orderId, 'approved', id);
+              const alreadyPaid = hasOrderBeenPaid(existingOrder);
+              const targetOrder = alreadyPaid
+                ? existingOrder
+                : await updateOrderStatus(orderId, 'approved', id, 'mercadopago');
+
+              if (targetOrder && !targetOrder.confirmationEmailSentAt) {
+                const emailResults = await sendOrderConfirmationEmails(targetOrder).catch((err) => {
+                  console.error('Error sending order confirmation emails (webhook):', err);
+                  return null;
+                });
+
+                if (emailResults?.customerResult?.ok || emailResults?.ownerResult?.ok) {
+                  await updateOrderDetails(orderId, {
+                    confirmationEmailSentAt: new Date().toISOString(),
+                    source: 'mercadopago',
+                  }).catch(console.error);
+                } else if (emailResults) {
+                  console.error('Order confirmation emails failed (webhook):', {
+                    orderNumber: targetOrder.orderNumber,
+                    customerError: emailResults.customerResult?.error,
+                    ownerError: emailResults.ownerResult?.error,
+                  });
+                }
+              }
             } else if (status === 'rejected' || status === 'cancelled') {
-              await updateOrderStatus(orderId, 'rejected', id);
+              if (!hasOrderBeenPaid(existingOrder)) {
+                await updateOrderStatus(orderId, 'rejected', id, 'mercadopago');
+              }
             } else if (status === 'in_process' || status === 'pending') {
-              await updateOrderStatus(orderId, 'in_process', id);
+              // Keep order in 'pending' (do NOT set 'in_process' which means "En preparación" after payment!)
+              if (!hasOrderBeenPaid(existingOrder) && existingOrder.paymentId !== id) {
+                await updateOrderDetails(orderId, {
+                  status: 'pending',
+                  paymentId: id,
+                  note: 'Pago en validación por Mercado Pago',
+                  source: 'mercadopago',
+                });
+              }
             }
           }
         }

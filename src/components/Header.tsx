@@ -1,19 +1,35 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ShoppingBag, Search, Menu, X, ArrowRight } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ShoppingBag, Search, Menu, X, ChevronDown, ArrowRight } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useSiteTexts } from '@/context/SiteTextsContext';
+import { CATEGORIES as DEFAULT_CATEGORIES } from '@/data/products';
 import { Product } from '@/types';
 import { formatCLP } from '@/lib/formatters';
 
+interface CategoryItem {
+  id: string;
+  label: string;
+}
+
 export function Header() {
   const { itemsCount, setIsCartOpen, setQuickViewProduct } = useCart();
+  const t = useSiteTexts();
+  const pathname = usePathname();
+  const router = useRouter();
+
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileProductsOpen, setIsMobileProductsOpen] = useState(true);
+  const [isDesktopProductsOpen, setIsDesktopProductsOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetch('/api/products', { cache: 'no-store' })
@@ -21,6 +37,9 @@ export function Header() {
       .then((data) => {
         if (data.products && Array.isArray(data.products)) {
           setProducts(data.products);
+        }
+        if (data.categories && Array.isArray(data.categories) && data.categories.length > 0) {
+          setCategories(data.categories);
         }
       })
       .catch(console.error);
@@ -37,15 +56,35 @@ export function Header() {
     };
   }, [isSearchOpen, isMobileMenuOpen]);
 
-  const navLinks = [
-    { label: 'Colección', href: '/#catalogo' },
-    { label: 'Sobre Hachiko', href: '/#nosotros' },
-    { label: 'Pagos & Despacho', href: '/envios-y-pagos' },
-    { label: 'Cambios', href: '/cambios-y-devoluciones' },
-    { label: 'Ayuda', href: '/ayuda' },
-  ];
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsDesktopProductsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
-  // Live search filtering from Supabase catalog
+  const productSubcategories = categories.filter((c) => c.id !== 'todos');
+
+  const navigateToCatalog = (filterKey: string) => {
+    setIsDesktopProductsOpen(false);
+    setIsMobileMenuOpen(false);
+
+    if (pathname === '/') {
+      window.dispatchEvent(
+        new CustomEvent('hachiko:catalog-filter', { detail: { filter: filterKey } })
+      );
+      const el = document.getElementById('catalogo');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      }
+    } else {
+      router.push(`/?categoria=${encodeURIComponent(filterKey)}#catalogo`);
+    }
+  };
+
   const searchResults = searchQuery.trim()
     ? products
         .filter(
@@ -57,48 +96,113 @@ export function Header() {
         .slice(0, 6)
     : [];
 
+  const formattedWhatsapp = t.whatsappNumber
+    ? `+${t.whatsappNumber.slice(0, 2)} ${t.whatsappNumber.slice(2, 3)} ${t.whatsappNumber.slice(3, 7)} ${t.whatsappNumber.slice(7)}`
+    : '+56 9 7668 9003';
+
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-surface-200 transition-all">
+      <header className="sticky top-0 z-40 w-full max-w-full bg-white/95 backdrop-blur-md border-b border-surface-200/80 transition-all">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-24 sm:h-28">
-            {/* Mobile menu trigger */}
-            <div className="flex items-center lg:hidden">
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="p-2 text-black hover:text-red-600 transition"
-                aria-label="Abrir menú"
-              >
-                {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-              </button>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 sm:h-20 gap-2">
+            {/* Left: Mobile triggers OR Desktop Navigation */}
+            <div className="flex items-center min-w-0">
+              {/* Mobile buttons */}
+              <div className="flex items-center gap-0.5 lg:hidden">
+                <button
+                  onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                  className="p-2.5 -ml-2 text-black hover:opacity-60 transition"
+                  aria-label="Abrir menú"
+                >
+                  {isMobileMenuOpen ? (
+                    <X className="w-5 h-5" strokeWidth={1.5} />
+                  ) : (
+                    <Menu className="w-5 h-5" strokeWidth={1.5} />
+                  )}
+                </button>
+                <button
+                  onClick={() => setIsSearchOpen(true)}
+                  className="p-2.5 text-black hover:opacity-60 transition"
+                  aria-label="Buscar"
+                >
+                  <Search className="w-[18px] h-[18px]" strokeWidth={1.5} />
+                </button>
+              </div>
 
-              <button
-                onClick={() => setIsSearchOpen(true)}
-                className="p-2 text-black hover:text-red-600 transition ml-1"
-                aria-label="Buscar"
-              >
-                <Search className="w-5 h-5" />
-              </button>
+              {/* Desktop / Laptop Main Navigation (Exact sections requested) */}
+              <nav className="hidden lg:flex items-center gap-4 xl:gap-7" aria-label="Menú principal">
+                <button
+                  type="button"
+                  onClick={() => navigateToCatalog('nuevos')}
+                  className="text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-700 hover:text-black transition whitespace-nowrap"
+                >
+                  Nuevos ingresos
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateToCatalog('mas-vendidos')}
+                  className="text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-700 hover:text-black transition whitespace-nowrap"
+                >
+                  Más vendidos
+                </button>
+
+                {/* Productos Dropdown */}
+                <div
+                  ref={dropdownRef}
+                  className="relative"
+                  onMouseEnter={() => setIsDesktopProductsOpen(true)}
+                  onMouseLeave={() => setIsDesktopProductsOpen(false)}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setIsDesktopProductsOpen((v) => !v)}
+                    className="flex items-center gap-1 text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-700 hover:text-black transition whitespace-nowrap py-2"
+                  >
+                    <span>Productos</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                        isDesktopProductsOpen ? 'rotate-180' : ''
+                      }`}
+                      strokeWidth={1.5}
+                    />
+                  </button>
+
+                  {isDesktopProductsOpen && (
+                    <div className="absolute left-0 top-full pt-1 w-56 z-50 animate-fade-in">
+                      <div className="bg-white border border-surface-200 shadow-lg py-2">
+                        <button
+                          type="button"
+                          onClick={() => navigateToCatalog('todos')}
+                          className="w-full text-left px-5 py-2.5 text-[11px] uppercase tracking-[0.16em] text-black font-medium hover:bg-surface-50 transition flex items-center justify-between border-b border-surface-100"
+                        >
+                          <span>Ver todo</span>
+                          <ArrowRight className="w-3 h-3 text-surface-400" strokeWidth={1.5} />
+                        </button>
+                        {productSubcategories.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => navigateToCatalog(cat.id)}
+                            className="w-full text-left px-5 py-2.5 text-xs tracking-wide text-surface-600 hover:text-black hover:bg-surface-50 transition"
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </nav>
             </div>
 
-            {/* Desktop search trigger */}
-            <div className="hidden lg:flex items-center w-1/4">
-              <button
-                onClick={() => setIsSearchOpen(true)}
-                className="flex items-center gap-2.5 px-4 py-2 text-xs bg-surface-100 hover:bg-surface-200 text-surface-500 rounded-full border border-surface-200 transition w-full max-w-xs text-left"
-              >
-                <Search className="w-3.5 h-3.5 text-surface-400" />
-                <span>Buscar prendas, vestidos, corsets...</span>
-              </button>
-            </div>
-
-            {/* Brand Logo */}
-            <div className="flex-1 lg:flex-none flex justify-center">
-              <Link href="/" className="flex flex-col items-center group py-2">
-                <div className="relative h-14 w-64 sm:h-16 sm:w-80 md:h-20 md:w-96 transition-transform group-hover:scale-105 duration-300">
+            {/* Center: Brand Logo */}
+            <div className="flex justify-center">
+              <Link href="/" className="group py-1" aria-label="HACHIKO Inicio">
+                <div className="relative h-8 w-32 sm:h-10 sm:w-40 lg:h-10 lg:w-40 xl:h-12 xl:w-48 transition-opacity group-hover:opacity-75">
                   <Image
                     src="/logo-black.png"
-                    alt="HACHIKO - By Daniela Durán"
+                    alt="HACHIKO — By Daniela Durán"
                     fill
                     className="object-contain"
                     priority
@@ -107,76 +211,103 @@ export function Header() {
               </Link>
             </div>
 
-            {/* Actions (Bag trigger only - no public admin access) */}
-            <div className="flex items-center justify-end w-1/4">
+            {/* Right: Minimal Utility Icons */}
+            <div className="flex items-center justify-end gap-2 sm:gap-4 min-w-0">
+              <Link
+                href="/seguimiento"
+                className="hidden lg:inline-block text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-600 hover:text-black transition whitespace-nowrap"
+              >
+                Seguir pedido
+              </Link>
+
+              <Link
+                href="/nosotros"
+                className="hidden lg:inline-block text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-600 hover:text-black transition mr-1 whitespace-nowrap"
+              >
+                Nosotros
+              </Link>
+
+              <button
+                onClick={() => setIsSearchOpen(true)}
+                className="hidden lg:inline-flex p-2 text-black hover:opacity-60 transition"
+                aria-label="Buscar prendas"
+              >
+                <Search className="w-[18px] h-[18px]" strokeWidth={1.5} />
+              </button>
+
               <button
                 onClick={() => setIsCartOpen(true)}
-                className="relative p-3 bg-black text-white rounded-full hover:bg-surface-900 transition shadow-sm group"
+                className="relative p-2 -mr-2 sm:mr-0 text-black hover:opacity-60 transition"
                 aria-label="Abrir bolsa de compras"
               >
-                <ShoppingBag className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                <ShoppingBag className="w-5 h-5" strokeWidth={1.5} />
                 {itemsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-white animate-fade-in shadow">
+                  <span className="absolute top-0.5 right-0.5 bg-black text-white text-[9px] font-medium min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
                     {itemsCount}
                   </span>
                 )}
               </button>
             </div>
           </div>
-
-          {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center justify-center space-x-8 py-2.5 border-t border-surface-100">
-            {navLinks.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                className="text-xs uppercase tracking-widest font-semibold text-surface-700 hover:text-red-600 transition relative py-1 after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1.5px] after:bg-red-600 hover:after:w-full after:transition-all after:duration-300"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
         </div>
       </header>
 
-      {/* Live Search Modal */}
+      {/* Minimal Live Search Modal */}
       {isSearchOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4">
+        <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setIsSearchOpen(false)}
           />
-          <div className="relative bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-surface-200 overflow-hidden animate-fade-in z-10">
-            <div className="p-4 border-b border-surface-200 flex items-center gap-3">
-              <Search className="w-5 h-5 text-surface-400 flex-shrink-0" />
+          <div className="relative bg-white w-full max-w-xl border border-surface-200 shadow-2xl overflow-hidden animate-fade-in z-10">
+            <div className="px-5 py-4 border-b border-surface-200 flex items-center gap-3">
+              <Search className="w-4 h-4 text-surface-400 flex-shrink-0" strokeWidth={1.5} />
               <input
                 type="text"
-                placeholder="Escribe lo que buscas (ej: corset, vestido rojo, bikini, cuero)..."
+                placeholder="Buscar vestidos, tops, bikinis, faldas, accesorios..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full text-sm font-medium focus:outline-none"
+                className="w-full text-base sm:text-sm font-light text-black placeholder:text-surface-400 focus:outline-none"
                 autoFocus
               />
               <button
                 onClick={() => setIsSearchOpen(false)}
-                className="p-1.5 text-surface-400 hover:text-black transition"
+                className="p-1 text-surface-400 hover:text-black transition"
+                aria-label="Cerrar búsqueda"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
 
-            <div className="p-4 max-h-96 overflow-y-auto">
+            <div className="p-5 max-h-96 overflow-y-auto">
               {searchQuery.trim() === '' ? (
-                <div className="py-8 text-center text-xs text-surface-400">
-                  Escribe al menos una palabra para buscar en toda la tienda.
+                <div className="py-6 text-center space-y-4">
+                  <p className="text-[11px] uppercase tracking-[0.2em] text-surface-400">
+                    Explorar categorías
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {productSubcategories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setIsSearchOpen(false);
+                          navigateToCatalog(cat.id);
+                        }}
+                        className="px-3.5 py-1.5 border border-surface-200 text-xs text-surface-700 hover:border-black hover:text-black transition"
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : searchResults.length === 0 ? (
-                <div className="py-8 text-center text-xs text-surface-500">
-                  No encontramos prendas con &ldquo;{searchQuery}&rdquo;. Intenta con otra palabra.
+                <div className="py-10 text-center text-xs text-surface-500 font-light">
+                  No encontramos resultados para &ldquo;{searchQuery}&rdquo;.
                 </div>
               ) : (
-                <div className="space-y-3">
-                  <p className="text-[11px] uppercase font-bold tracking-wider text-surface-400">
+                <div className="space-y-2">
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-surface-400 mb-3">
                     Resultados ({searchResults.length})
                   </p>
                   {searchResults.map((product) => (
@@ -186,18 +317,23 @@ export function Header() {
                         setQuickViewProduct(product);
                         setIsSearchOpen(false);
                       }}
-                      className="flex items-center gap-3 p-2 rounded-2xl hover:bg-surface-50 cursor-pointer transition"
+                      className="flex items-center gap-4 p-2 hover:bg-surface-50 cursor-pointer transition"
                     >
-                      <div className="relative w-12 h-16 bg-surface-100 rounded-xl overflow-hidden flex-shrink-0">
-                        <Image src={product.images[0]} alt={product.name} fill className="object-cover" />
+                      <div className="relative w-12 h-16 bg-surface-100 overflow-hidden flex-shrink-0">
+                        <Image
+                          src={product.images[0] || '/logo-black.png'}
+                          alt={product.name}
+                          fill
+                          className="object-cover"
+                        />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <h4 className="text-xs font-semibold uppercase text-black truncate">
+                        <h4 className="text-xs font-medium uppercase tracking-wider text-black truncate">
                           {product.name}
                         </h4>
-                        <p className="text-[11px] text-surface-500">{product.categoryLabel}</p>
+                        <p className="text-[11px] text-surface-500 mt-0.5">{product.categoryLabel}</p>
                       </div>
-                      <div className="text-xs font-bold text-black whitespace-nowrap">
+                      <div className="text-xs font-medium text-black whitespace-nowrap">
                         {formatCLP(product.price)}
                       </div>
                     </div>
@@ -209,47 +345,120 @@ export function Header() {
         </div>
       )}
 
-      {/* Mobile Drawer Menu */}
+      {/* Minimalist Mobile Drawer */}
       {isMobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setIsMobileMenuOpen(false)}
           />
-          <div className="relative w-4/5 max-w-sm bg-white h-full shadow-2xl flex flex-col justify-between p-6 overflow-y-auto animate-fade-in">
+          <div className="relative w-[84%] max-w-xs bg-white h-[100dvh] shadow-2xl flex flex-col justify-between p-6 overflow-y-auto animate-fade-in">
             <div>
-              <div className="flex items-center justify-between pb-6 border-b border-surface-200">
-                <div className="relative h-14 w-56">
-                  <Image src="/logo-black.png" alt="HACHIKO" fill className="object-contain" />
+              <div className="flex items-center justify-between pb-5 border-b border-surface-200">
+                <div className="relative h-8 w-36">
+                  <Image src="/logo-black.png" alt="HACHIKO" fill className="object-contain object-left" />
                 </div>
                 <button
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="p-2 text-surface-600 hover:text-black"
+                  className="p-1.5 text-surface-500 hover:text-black"
+                  aria-label="Cerrar menú"
                 >
-                  <X className="w-6 h-6" />
+                  <X className="w-5 h-5" strokeWidth={1.5} />
                 </button>
               </div>
 
-              <div className="py-6 flex flex-col space-y-3">
-                {navLinks.map((link) => (
-                  <Link
-                    key={link.label}
-                    href={link.href}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="text-sm font-semibold tracking-wider uppercase text-surface-900 hover:text-red-600 py-2 border-b border-surface-100 flex items-center justify-between"
+              {/* Primary Navigation */}
+              <div className="py-5 space-y-1 border-b border-surface-200">
+                <button
+                  type="button"
+                  onClick={() => navigateToCatalog('nuevos')}
+                  className="w-full text-left py-2.5 text-xs uppercase tracking-[0.2em] font-medium text-black hover:opacity-60 transition flex items-center justify-between"
+                >
+                  <span>Nuevos ingresos</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-surface-400" strokeWidth={1.5} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateToCatalog('mas-vendidos')}
+                  className="w-full text-left py-2.5 text-xs uppercase tracking-[0.2em] font-medium text-black hover:opacity-60 transition flex items-center justify-between"
+                >
+                  <span>Más vendidos</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-surface-400" strokeWidth={1.5} />
+                </button>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileProductsOpen((v) => !v)}
+                    className="w-full text-left py-2.5 text-xs uppercase tracking-[0.2em] font-medium text-black flex items-center justify-between"
                   >
-                    <span>{link.label}</span>
-                    <ArrowRight className="w-4 h-4 text-surface-300" />
-                  </Link>
-                ))}
+                    <span>Productos</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-surface-400 transition-transform ${
+                        isMobileProductsOpen ? 'rotate-180' : ''
+                      }`}
+                      strokeWidth={1.5}
+                    />
+                  </button>
+
+                  {isMobileProductsOpen && (
+                    <div className="pl-3 pb-2 space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => navigateToCatalog('todos')}
+                        className="block w-full text-left py-1.5 text-xs text-surface-800 font-medium"
+                      >
+                        Ver todo
+                      </button>
+                      {productSubcategories.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => navigateToCatalog(cat.id)}
+                          className="block w-full text-left py-1.5 text-xs text-surface-600 hover:text-black transition"
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Information Links */}
+              <div className="py-5 space-y-2.5 text-xs text-surface-600">
+                <p className="text-[10px] uppercase tracking-[0.2em] text-surface-400 mb-3">
+                  Información
+                </p>
+                <Link href="/seguimiento" onClick={() => setIsMobileMenuOpen(false)} className="block font-medium text-black hover:opacity-70">
+                  Seguir mi pedido
+                </Link>
+                <Link href="/nosotros" onClick={() => setIsMobileMenuOpen(false)} className="block hover:text-black">
+                  Nosotros
+                </Link>
+                <Link href="/envios-y-pagos" onClick={() => setIsMobileMenuOpen(false)} className="block hover:text-black">
+                  Envíos
+                </Link>
+                <Link href="/cambios-y-devoluciones" onClick={() => setIsMobileMenuOpen(false)} className="block hover:text-black">
+                  Cambios y devoluciones
+                </Link>
+                <Link href="/ayuda" onClick={() => setIsMobileMenuOpen(false)} className="block hover:text-black">
+                  Preguntas frecuentes
+                </Link>
+                <Link href="/contacto" onClick={() => setIsMobileMenuOpen(false)} className="block hover:text-black">
+                  Contacto
+                </Link>
               </div>
             </div>
 
-            <div className="pt-6 border-t border-surface-200 space-y-2 text-xs text-surface-500">
-              <p className="font-semibold text-black">Atención al Cliente Chile:</p>
-              <p>📱 WhatsApp: +56 9 8765 4321</p>
-              <p>🚚 Envíos solo por Blue Express a todo Chile</p>
-              <p>💳 Pago seguro con Mercado Pago</p>
+            <div className="pt-5 border-t border-surface-200 space-y-1.5 text-[11px] text-surface-500 font-light">
+              <p className="text-black font-medium uppercase tracking-[0.15em] text-[10px] mb-2">
+                Contacto directo
+              </p>
+              <p>Instagram: {t.instagramHandle || '@tiendahachiko.cl'}</p>
+              <p>Correo: {t.contactEmail || 'contactohachiko@gmail.com'}</p>
+              <p>WhatsApp: {formattedWhatsapp}</p>
             </div>
           </div>
         </div>

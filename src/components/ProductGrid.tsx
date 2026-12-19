@@ -1,21 +1,40 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CATEGORIES as DEFAULT_CATEGORIES } from '@/data/products';
 import { Product } from '@/types';
 import { ProductCard } from './ProductCard';
-import { SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
+import { Instagram } from 'lucide-react';
 
 export function ProductGrid() {
   const t = useSiteTexts();
+  const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [categories, setCategories] = useState<{ id: string; label: string }[]>(DEFAULT_CATEGORIES);
-  const [selectedCategory, setSelectedCategory] = useState('todos');
+  const [selectedFilter, setSelectedFilter] = useState<string>('todos');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
 
-  // Fetch updated catalog from server
+  useEffect(() => {
+    const queryCat = searchParams.get('categoria');
+    if (queryCat) {
+      setSelectedFilter(queryCat);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const onFilterEvent = (e: Event) => {
+      const custom = e as CustomEvent<{ filter: string }>;
+      if (custom.detail?.filter) {
+        setSelectedFilter(custom.detail.filter);
+      }
+    };
+    window.addEventListener('hachiko:catalog-filter', onFilterEvent);
+    return () => window.removeEventListener('hachiko:catalog-filter', onFilterEvent);
+  }, []);
+
   useEffect(() => {
     fetch('/api/products', { cache: 'no-store' })
       .then((res) => res.json())
@@ -23,7 +42,7 @@ export function ProductGrid() {
         if (data.products && Array.isArray(data.products)) {
           setProducts(data.products);
         }
-        if (data.categories && Array.isArray(data.categories)) {
+        if (data.categories && Array.isArray(data.categories) && data.categories.length > 0) {
           setCategories(data.categories);
         }
       })
@@ -31,10 +50,19 @@ export function ProductGrid() {
       .finally(() => setIsLoading(false));
   }, []);
 
+  const filterTabs = [
+    { id: 'todos', label: 'Todos' },
+    { id: 'nuevos', label: 'Nuevos ingresos' },
+    { id: 'mas-vendidos', label: 'Más vendidos' },
+    ...categories.filter((c) => c.id !== 'todos'),
+  ];
+
   const filteredProducts = products
     .filter((p) => {
-      if (selectedCategory === 'todos') return true;
-      return p.category === selectedCategory;
+      if (selectedFilter === 'todos') return true;
+      if (selectedFilter === 'nuevos') return Boolean(p.isNewArrival);
+      if (selectedFilter === 'mas-vendidos') return Boolean(p.isBestSeller);
+      return p.category === selectedFilter;
     })
     .sort((a, b) => {
       if (sortBy === 'price-asc') return a.price - b.price;
@@ -42,73 +70,97 @@ export function ProductGrid() {
       return 0;
     });
 
+  const activeTabLabel =
+    filterTabs.find((tab) => tab.id === selectedFilter)?.label || 'Colección';
+
   return (
-    <section id="catalogo" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28">
-      {/* Humanized Warm Header */}
-      <div className="text-center max-w-xl mx-auto mb-14">
-        <span className="text-xs uppercase tracking-[0.2em] text-red-600 font-bold">
+    <section
+      id="catalogo"
+      className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 scroll-mt-20 min-w-0"
+    >
+      {/* Minimalist Editorial Header */}
+      <div className="text-center max-w-lg mx-auto mb-14">
+        <p className="text-[10px] uppercase tracking-[0.26em] text-surface-500">
           {t.catalogTag}
-        </span>
+        </p>
         <h2 className="text-3xl sm:text-4xl font-serif font-light text-black mt-2 mb-3">
-          {t.catalogTitle}
+          {selectedFilter === 'todos' ? t.catalogTitle : activeTabLabel}
         </h2>
-        <p className="text-xs sm:text-sm text-surface-500 font-normal leading-relaxed">
+        <p className="text-xs sm:text-sm text-surface-500 font-light leading-relaxed">
           {t.catalogSubtitle}
         </p>
       </div>
 
-      {/* Category Pills & Sort Bar */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-4 pb-8 mb-10">
-        <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-2 md:pb-0 scrollbar-none">
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedCategory(cat.id)}
-              className={`px-5 py-2 rounded-full text-xs font-semibold tracking-wider uppercase transition whitespace-nowrap ${
-                selectedCategory === cat.id
-                  ? 'bg-black text-white shadow-sm'
-                  : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
+      {/* Minimalist Underlined Filter Bar & Sort */}
+      <div className="w-full min-w-0 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-surface-200 pb-3 mb-10 sm:mb-12">
+        <div className="w-full min-w-0 flex items-center gap-5 sm:gap-6 overflow-x-auto no-scrollbar pb-1 md:pb-0">
+          {filterTabs.map((tab) => {
+            const isActive = selectedFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSelectedFilter(tab.id)}
+                className={`text-[11px] uppercase tracking-[0.16em] pb-2 whitespace-nowrap transition border-b ${
+                  isActive
+                    ? 'text-black border-black font-medium'
+                    : 'text-surface-400 border-transparent hover:text-black'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-2 self-end md:self-auto text-xs text-surface-500">
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>Ordenar:</span>
+        <div className="flex items-center gap-2 self-end md:self-auto flex-shrink-0 text-[11px] text-surface-500">
+          <span className="uppercase tracking-[0.14em]">Ordenar:</span>
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as any)}
-            className="bg-surface-100 rounded-full px-3.5 py-1.5 text-xs text-black focus:outline-none font-semibold cursor-pointer"
+            onChange={(e) => setSortBy(e.target.value as 'featured' | 'price-asc' | 'price-desc')}
+            className="bg-transparent text-xs text-black focus:outline-none cursor-pointer font-normal"
           >
             <option value="featured">Destacados</option>
-            <option value="price-asc">Menor a mayor precio</option>
-            <option value="price-desc">Mayor a menor precio</option>
+            <option value="price-asc">Precio: menor a mayor</option>
+            <option value="price-desc">Precio: mayor a menor</option>
           </select>
         </div>
       </div>
 
-      {/* Products Grid or Clean Empty State */}
+      {/* Products Grid or Calm Empty State */}
       {isLoading ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 sm:gap-x-7 gap-y-12">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="aspect-[3/4] bg-surface-100 rounded-2xl animate-pulse" />
+            <div key={i} className="space-y-3">
+              <div className="aspect-[3/4] bg-surface-100 animate-pulse" />
+              <div className="h-3 w-2/3 bg-surface-100 animate-pulse" />
+              <div className="h-3 w-1/3 bg-surface-100 animate-pulse" />
+            </div>
           ))}
         </div>
       ) : filteredProducts.length === 0 ? (
-        <div className="py-20 text-center bg-surface-50 rounded-3xl px-6">
-          <Sparkles className="w-7 h-7 text-red-600 mx-auto mb-3" />
-          <h3 className="text-xl font-serif font-light text-black mb-1">
-            Nueva colección en preparación
-          </h3>
-          <p className="text-xs text-surface-500 max-w-md mx-auto leading-relaxed">
-            Muy pronto publicaremos nuestras prendas disponibles en esta sección.
+        <div className="py-20 px-6 text-center bg-ivory border border-surface-200/80">
+          <p className="text-[10px] uppercase tracking-[0.26em] text-surface-400 mb-3">
+            {activeTabLabel}
           </p>
+          <h3 className="text-2xl font-serif font-light text-black mb-2">
+            Próximamente en tienda
+          </h3>
+          <p className="text-xs text-surface-500 max-w-md mx-auto leading-relaxed font-light mb-7">
+            Estamos preparando nuestras próximas piezas para esta categoría. Síguenos en Instagram para enterarte primero de cada lanzamiento.
+          </p>
+          <a
+            href={t.instagramUrl || 'https://www.instagram.com/tiendahachiko.cl/'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-6 py-3 border border-black text-black hover:bg-black hover:text-white text-[11px] uppercase tracking-[0.2em] transition"
+          >
+            <Instagram className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <span>{t.instagramHandle || '@tiendahachiko.cl'}</span>
+          </a>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 sm:gap-x-7 gap-y-12 sm:gap-y-16">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 sm:gap-x-6 lg:gap-x-7 gap-y-9 sm:gap-y-12 lg:gap-y-16">
           {filteredProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}

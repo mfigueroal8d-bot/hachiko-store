@@ -17,6 +17,7 @@ export const mpClient = mpAccessToken
 export interface CreatePreferenceParams {
   orderId: string;
   orderNumber: string;
+  receiptToken: string;
   items: CartItem[];
   shippingCost: number;
   discount: number;
@@ -39,11 +40,11 @@ export interface PreferenceResult {
 export async function createCheckoutPreference(
   params: CreatePreferenceParams
 ): Promise<PreferenceResult> {
-  const { orderId, orderNumber, items, shippingCost, discount, customer, baseUrl } = params;
+  const { orderId, orderNumber, receiptToken, items, shippingCost, discount, customer, baseUrl } = params;
 
   if (!mpClient || !mpAccessToken) {
     console.warn('⚠️ MERCADOPAGO_ACCESS_TOKEN not set. Running in Interactive Simulation Mode.');
-    const simulatedSuccessUrl = `${baseUrl}/checkout/success?orderId=${orderId}&payment_id=SIM-${Date.now()}&status=approved`;
+    const simulatedSuccessUrl = `${baseUrl}/checkout/success?orderId=${orderId}&token=${encodeURIComponent(receiptToken)}&payment_id=SIM-${Date.now()}&status=approved`;
     return {
       isSimulated: true,
       preferenceId: `PREF-SIM-${orderNumber}`,
@@ -111,8 +112,8 @@ export async function createCheckoutPreference(
           },
         },
         back_urls: {
-          success: `${baseUrl}/checkout/success?orderId=${orderId}`,
-          pending: `${baseUrl}/checkout/pending?orderId=${orderId}`,
+          success: `${baseUrl}/checkout/success?orderId=${orderId}&token=${encodeURIComponent(receiptToken)}`,
+          pending: `${baseUrl}/checkout/pending?orderId=${orderId}&orderNumber=${encodeURIComponent(orderNumber)}`,
           failure: `${baseUrl}/checkout/failure?orderId=${orderId}`,
         },
         auto_return: 'approved',

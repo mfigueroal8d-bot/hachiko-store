@@ -11,8 +11,7 @@ import { isAdminRequest } from '@/lib/security/auth';
 
 export const dynamic = 'force-dynamic';
 
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=1000&auto=format&fit=crop&q=80';
+const FALLBACK_IMAGE = '/logo-black.png';
 
 export async function GET(req: NextRequest) {
   if (!isAdminRequest(req)) {
@@ -99,13 +98,13 @@ export async function POST(req: NextRequest) {
         : [],
       careInstructions: Array.isArray(product.careInstructions)
         ? product.careInstructions.map((c) => sanitizeString(c, 200)).filter(Boolean)
-        : ['Lavar con agua fría', 'Secar a la sombra'],
+        : ['Lavar a mano con agua fría', 'Secar a la sombra'],
       isNewArrival: Boolean(product.isNewArrival),
       isBestSeller: Boolean(product.isBestSeller),
       inStock: product.inStock !== false,
-      rating: Number(product.rating) || 5.0,
+      rating: Number(product.rating) || 0,
       reviewsCount: Number(product.reviewsCount) || 0,
-      madeIn: sanitizeString(product.madeIn || 'Hecho en Chile', 60),
+      madeIn: sanitizeString(product.madeIn || 'Hachiko Chile', 60),
     };
 
     const saved = await saveProduct(sanitizedProduct);

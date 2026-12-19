@@ -3,9 +3,9 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { Product } from '@/types';
-import { formatCLP, getInstallments } from '@/lib/formatters';
+import { formatCLP } from '@/lib/formatters';
 import { useCart } from '@/context/CartContext';
-import { Eye, ShoppingBag } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 interface ProductCardProps {
   product: Product;
@@ -13,15 +13,16 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const { addItem, setQuickViewProduct } = useCart();
-  const [selectedColor, setSelectedColor] = useState(product.colors[0]);
-  const [selectedSize, setSelectedSize] = useState(product.sizes[0]);
+  const [selectedColor, setSelectedColor] = useState(
+    product.colors[0] || { name: 'Negro', hex: '#111111' }
+  );
+  const [selectedSize, setSelectedSize] = useState(product.sizes[0] || 'M');
   const [isHovered, setIsHovered] = useState(false);
 
-  const discountPercent = product.originalPrice
-    ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
-    : 0;
-
-  const installmentInfo = getInstallments(product.price, 3);
+  const discountPercent =
+    product.originalPrice && product.originalPrice > product.price
+      ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
+      : 0;
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -29,140 +30,132 @@ export function ProductCard({ product }: ProductCardProps) {
   };
 
   return (
-    <div
-      className="group flex flex-col bg-transparent transition duration-300 relative"
+    <article
+      className="group flex flex-col bg-transparent relative"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Product Image Container with Soft Humanized Radius */}
+      {/* Clean Architectural 3:4 Image Frame */}
       <div
         onClick={() => setQuickViewProduct(product)}
-        className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl bg-surface-100 cursor-pointer shadow-sm group-hover:shadow-md transition-shadow duration-300"
+        className="relative aspect-[3/4] w-full overflow-hidden bg-surface-100 cursor-pointer"
       >
-        {/* Main image */}
         <Image
-          src={product.images[0]}
+          src={product.images[0] || '/logo-black.png'}
           alt={product.name}
           fill
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           className={`object-cover object-center transition-all duration-700 ${
-            isHovered && product.images[1] ? 'opacity-0 scale-105' : 'opacity-100 scale-100'
+            isHovered && product.images[1] ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
           }`}
         />
 
-        {/* Secondary image on hover */}
         {product.images[1] && (
           <Image
             src={product.images[1]}
-            alt={`${product.name} - detalle`}
+            alt={`${product.name} — vista alternativa`}
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             className={`object-cover object-center transition-all duration-700 absolute inset-0 ${
-              isHovered ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
+              isHovered ? 'opacity-100 scale-[1.03]' : 'opacity-0 scale-100'
             }`}
           />
         )}
 
-        {/* Soft Organic Badges */}
+        {/* Minimal Monochrome Tags */}
         <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10">
           {discountPercent > 0 && (
-            <span className="bg-red-600 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow">
+            <span className="bg-black text-white text-[9px] tracking-[0.18em] px-2 py-0.5 uppercase">
               -{discountPercent}%
             </span>
           )}
-          {product.isBestSeller && (
-            <span className="bg-black/90 backdrop-blur-sm text-white text-[9px] font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow">
-              Favorito
+          {product.isNewArrival && (
+            <span className="bg-white/95 text-black text-[9px] tracking-[0.18em] px-2 py-0.5 uppercase">
+              Nuevo
+            </span>
+          )}
+          {!product.inStock && (
+            <span className="bg-surface-900/90 text-white text-[9px] tracking-[0.18em] px-2 py-0.5 uppercase">
+              Agotado
             </span>
           )}
         </div>
 
-        {/* Floating Quick Action Overlay */}
-        <div className="absolute inset-x-3 bottom-3 z-10 flex gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-2 group-hover:translate-y-0">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setQuickViewProduct(product);
-            }}
-            className="flex-1 bg-white/95 backdrop-blur-md text-black py-2.5 px-3 rounded-full text-xs font-bold uppercase tracking-wider hover:bg-black hover:text-white transition shadow-lg flex items-center justify-center gap-1.5"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Ver Prenda</span>
-          </button>
-          <button
-            onClick={handleQuickAdd}
-            aria-label="Agregar a la bolsa"
-            className="bg-black text-white p-2.5 rounded-full hover:bg-red-600 transition shadow-lg flex items-center justify-center"
-          >
-            <ShoppingBag className="w-4 h-4" />
-          </button>
-        </div>
+        {/* Subtle Hover Quick Add Bar (Desktop/Laptop; mobile taps card to open quick view) */}
+        {product.inStock && (
+          <div className="hidden sm:block absolute inset-x-0 bottom-0 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+            <button
+              type="button"
+              onClick={handleQuickAdd}
+              className="w-full bg-white/95 backdrop-blur-sm text-black py-3 text-[10px] uppercase tracking-[0.2em] font-medium hover:bg-black hover:text-white transition flex items-center justify-center gap-1.5 border-t border-surface-200/80"
+            >
+              <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Agregar · {selectedSize}</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Product Details */}
-      <div className="pt-3.5 pb-2 flex flex-col flex-1">
-        {/* Soft Color dots */}
-        <div className="flex items-center gap-1.5 mb-1.5">
-          {product.colors.map((color) => (
-            <button
-              key={color.name}
-              onClick={() => setSelectedColor(color)}
-              title={color.name}
-              className={`w-3.5 h-3.5 rounded-full transition-all ${
-                selectedColor.name === color.name
-                  ? 'ring-2 ring-black ring-offset-2 scale-110'
-                  : 'hover:scale-105 opacity-80 hover:opacity-100'
-              }`}
-              style={{ backgroundColor: color.hex }}
-            />
-          ))}
-          <span className="text-[10px] text-surface-400 ml-1 capitalize font-normal">
-            {selectedColor.name}
-          </span>
+      {/* Minimalist Product Info */}
+      <div className="pt-3.5 flex flex-col flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <h3
+            onClick={() => setQuickViewProduct(product)}
+            className="text-xs font-normal tracking-wide text-black hover:opacity-60 cursor-pointer transition line-clamp-1"
+          >
+            {product.name}
+          </h3>
         </div>
-
-        {/* Title */}
-        <h3
-          onClick={() => setQuickViewProduct(product)}
-          className="text-xs sm:text-sm font-semibold tracking-wide uppercase text-black hover:text-red-600 cursor-pointer transition line-clamp-1"
-        >
-          {product.name}
-        </h3>
 
         {/* Pricing */}
         <div className="flex items-baseline gap-2 mt-1">
-          <span className="text-sm sm:text-base font-bold text-black">
+          <span className="text-xs sm:text-sm font-medium text-black">
             {formatCLP(product.price)}
           </span>
-          {product.originalPrice && (
-            <span className="text-xs text-surface-400 line-through font-normal">
+          {product.originalPrice && product.originalPrice > product.price && (
+            <span className="text-[11px] text-surface-400 line-through font-light">
               {formatCLP(product.originalPrice)}
             </span>
           )}
         </div>
 
-        {/* Installments Note */}
-        <p className="text-[11px] text-surface-500 mt-0.5">
-          3 cuotas de <strong className="text-black font-semibold">{formatCLP(installmentInfo.amount)}</strong> sin interés
-        </p>
+        {/* Swatches & Sizes Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
+          <div className="flex items-center gap-1.5">
+            {product.colors.map((color) => (
+              <button
+                key={color.name}
+                type="button"
+                onClick={() => setSelectedColor(color)}
+                title={color.name}
+                className={`w-3 h-3 rounded-full border border-surface-300 transition ${
+                  selectedColor.name === color.name
+                    ? 'ring-1 ring-black ring-offset-2'
+                    : 'opacity-70 hover:opacity-100'
+                }`}
+                style={{ backgroundColor: color.hex }}
+              />
+            ))}
+          </div>
 
-        {/* Size Pills (Soft rounded pills without clunky gray borders) */}
-        <div className="flex items-center gap-1.5 mt-2.5">
-          {product.sizes.map((size) => (
-            <button
-              key={size}
-              onClick={() => setSelectedSize(size)}
-              className={`text-[10px] px-2 py-0.5 rounded-full font-semibold transition ${
-                selectedSize === size
-                  ? 'bg-black text-white'
-                  : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
-              }`}
-            >
-              {size}
-            </button>
-          ))}
+          <div className="flex items-center gap-1">
+            {product.sizes.slice(0, 4).map((size) => (
+              <button
+                key={size}
+                type="button"
+                onClick={() => setSelectedSize(size)}
+                className={`text-[10px] px-1.5 py-0.5 transition ${
+                  selectedSize === size
+                    ? 'text-black font-medium underline underline-offset-4'
+                    : 'text-surface-400 hover:text-black'
+                }`}
+              >
+                {size}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

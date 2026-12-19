@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { Product } from '@/types';
-import { PRODUCTS as DEFAULT_PRODUCTS, CATEGORIES as DEFAULT_CATEGORIES } from '@/data/products';
+import { CATEGORIES as DEFAULT_CATEGORIES } from '@/data/products';
 import { getSupabaseAdmin } from './supabase';
 
 export interface CategoryItem {
@@ -12,6 +12,16 @@ export interface CategoryItem {
 const DATA_DIR = path.join(process.cwd(), 'data');
 const PRODUCTS_FILE = path.join(DATA_DIR, 'products.json');
 const CATEGORIES_FILE = path.join(DATA_DIR, 'categories.json');
+
+const LEGACY_DEMO_CATEGORY_IDS = new Set([
+  'tops-corsets',
+  'swimwear',
+  'calzado',
+  'faldas-shorts',
+  'polerones',
+]);
+
+let hasCheckedLegacyCategories = false;
 
 function ensureLocalFiles() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -44,9 +54,9 @@ function rowToProduct(row: any): Product {
     isNewArrival: row.is_new_arrival ?? false,
     isBestSeller: row.is_best_seller ?? false,
     inStock: row.in_stock ?? true,
-    rating: parseFloat(row.rating) || 5.0,
+    rating: parseFloat(row.rating) || 0,
     reviewsCount: row.reviews_count || 0,
-    madeIn: row.made_in || 'Hecho en Chile',
+    madeIn: row.made_in || 'Hachiko Chile',
   };
 }
 
@@ -69,9 +79,9 @@ function productToRow(product: Product) {
     is_new_arrival: product.isNewArrival ?? false,
     is_best_seller: product.isBestSeller ?? false,
     in_stock: product.inStock !== false,
-    rating: product.rating || 5.0,
+    rating: product.rating || 0,
     reviews_count: product.reviewsCount || 0,
-    made_in: product.madeIn || 'Hecho en Chile',
+    made_in: product.madeIn || 'Hachiko Chile',
   };
 }
 
@@ -84,7 +94,7 @@ export async function getStoreProducts(): Promise<Product[]> {
       ensureLocalFiles();
       return JSON.parse(fs.readFileSync(PRODUCTS_FILE, 'utf-8'));
     } catch {
-      return DEFAULT_PRODUCTS;
+      return [];
     }
   }
 
@@ -172,6 +182,47 @@ export async function deleteProduct(id: string): Promise<boolean> {
 
 // ——— CATEGORIES ———
 
+async function syncLegacyCategoriesIfUnused(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  existing: CategoryItem[]
+): Promise<CategoryItem[]> {
+  const legacyPresent = existing.filter((c) => LEGACY_DEMO_CATEGORY_IDS.has(c.id));
+  if (legacyPresent.length === 0) {
+    hasCheckedLegacyCategories = true;
+    return existing;
+  }
+
+  // Only replace legacy demo categories that have 0 products assigned
+  const { data: prodCats } = await supabase.from('products').select('category');
+  const usedCatIds = new Set((prodCats || []).map((p: any) => p.category));
+
+  // Upsert the official Hachiko categories
+  const upsertRows = DEFAULT_CATEGORIES.map((cat, idx) => ({
+    id: cat.id,
+    label: cat.label,
+    sort_order: idx,
+  }));
+  await supabase.from('categories').upsert(upsertRows, { onConflict: 'id' });
+
+  // Delete unused legacy demo categories
+  const unusedLegacyIds = legacyPresent
+    .map((c) => c.id)
+    .filter((id) => !usedCatIds.has(id));
+
+  if (unusedLegacyIds.length > 0) {
+    await supabase.from('categories').delete().in('id', unusedLegacyIds);
+  }
+
+  hasCheckedLegacyCategories = true;
+
+  const { data: refreshed } = await supabase
+    .from('categories')
+    .select('id, label')
+    .order('sort_order', { ascending: true });
+
+  return refreshed && refreshed.length > 0 ? refreshed : DEFAULT_CATEGORIES;
+}
+
 export async function getStoreCategories(): Promise<CategoryItem[]> {
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -192,6 +243,11 @@ export async function getStoreCategories(): Promise<CategoryItem[]> {
     if (error) console.error('Supabase error fetching categories:', error.message);
     return DEFAULT_CATEGORIES;
   }
+
+  if (!hasCheckedLegacyCategories) {
+    return syncLegacyCategoriesIfUnused(supabase, data);
+  }
+
   return data;
 }
 
@@ -208,7 +264,6 @@ export async function saveCategory(category: CategoryItem): Promise<CategoryItem
     }
     fs.writeFileSync(CATEGORIES_FILE, JSON.stringify(categories, null, 2), 'utf-8');
 
-    // Sync categoryLabel on matching products
     const products = await getStoreProducts();
     let changed = false;
     const updatedProducts = products.map((p) => {
@@ -235,7 +290,6 @@ export async function saveCategory(category: CategoryItem): Promise<CategoryItem
     throw new Error(error.message);
   }
 
-  // Keep product category_label in sync when editing category name
   await supabase
     .from('products')
     .update({ category_label: category.label })

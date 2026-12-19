@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getStoreProducts } from '@/lib/products-store';
-import { CHILE_REGIONS, FREE_SHIPPING_THRESHOLD } from '@/data/chile-regions';
+import { CHILE_REGIONS } from '@/data/chile-regions';
 import { createCheckoutPreference } from '@/lib/mercadopago';
 import { saveOrder } from '@/lib/orders';
 import { Order, CartItem, CustomerDetails } from '@/types';
 import { validateRUT } from '@/lib/formatters';
 import { rateLimit } from '@/lib/security/rateLimit';
 import { sanitizeString, sanitizeEmail, sanitizePhone } from '@/lib/security/sanitize';
+import { createOrderReceiptToken } from '@/lib/security/auth';
 
 export async function POST(req: NextRequest) {
   try {
@@ -141,10 +142,11 @@ export async function POST(req: NextRequest) {
     const orderId = `order_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const orderNumber = `HACH-${Math.floor(1000 + Math.random() * 9000)}`;
 
+    const nowIso = new Date().toISOString();
     const order: Order = {
       id: orderId,
       orderNumber,
-      date: new Date().toISOString(),
+      date: nowIso,
       items: validatedCartItems,
       subtotal,
       shippingCost,
@@ -153,19 +155,30 @@ export async function POST(req: NextRequest) {
       customer,
       status: 'pending',
       paymentMethod: 'mercadopago',
+      trackingCarrier: 'Blue Express',
+      statusHistory: [{ status: 'pending', at: nowIso }],
     };
 
     await saveOrder(order);
 
-    // Host & Base URL
-    const host = req.headers.get('host') || 'localhost:3000';
-    const protocol = host.includes('localhost') ? 'http' : 'https';
-    const baseUrl = `${protocol}://${host}`;
+    // Canonical Base URL (avoid trusting arbitrary Host headers in production)
+    const configuredSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+    const rawHost =
+      req.headers.get('x-forwarded-host') || req.headers.get('host') || 'www.tiendahachiko.cl';
+    const host = rawHost.split(',')[0].trim();
+    const isLocalhost = host.includes('localhost') || host.startsWith('127.0.0.1');
+    const baseUrl =
+      configuredSiteUrl && !isLocalhost
+        ? configuredSiteUrl
+        : `${isLocalhost ? 'http' : 'https'}://${host}`;
+
+    const receiptToken = createOrderReceiptToken(orderId);
 
     // Create Mercado Pago Preference
     const prefResult = await createCheckoutPreference({
       orderId,
       orderNumber,
+      receiptToken,
       items: validatedCartItems,
       shippingCost,
       discount,
@@ -183,6 +196,7 @@ export async function POST(req: NextRequest) {
       success: true,
       orderId,
       orderNumber,
+      receiptToken,
       preferenceId: prefResult.preferenceId,
       initPoint: prefResult.initPoint,
       sandboxInitPoint: prefResult.sandboxInitPoint,

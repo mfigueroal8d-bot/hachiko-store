@@ -17,7 +17,7 @@ export interface Product {
   inStock: boolean;
   rating: number;
   reviewsCount: number;
-  madeIn?: string; // e.g. "Hecho en Chile"
+  madeIn?: string;
 }
 
 export interface CartItem {
@@ -43,6 +43,31 @@ export interface CustomerDetails {
   notes?: string;
 }
 
+export type OrderStatus =
+  | 'pending'
+  | 'approved'
+  | 'in_process'
+  | 'ready_to_ship'
+  | 'shipped'
+  | 'out_for_delivery'
+  | 'ready_for_pickup'
+  | 'delivered'
+  | 'rejected';
+
+export interface OrderStatusEvent {
+  status: OrderStatus;
+  at: string;
+  note?: string;
+  source?: 'system' | 'mercadopago' | 'admin' | 'carrier';
+}
+
+export interface CarrierCheckpoint {
+  at: string;
+  message: string;
+  location?: string;
+  tag?: string;
+}
+
 export interface Order {
   id: string;
   orderNumber: string;
@@ -53,34 +78,41 @@ export interface Order {
   discount: number;
   total: number;
   customer: CustomerDetails;
-  status: 'pending' | 'approved' | 'in_process' | 'rejected' | 'shipped' | 'delivered';
+  status: OrderStatus;
   paymentMethod: 'mercadopago' | 'simulated';
   paymentId?: string;
   preferenceId?: string;
+  trackingNumber?: string;
+  trackingCarrier?: string;
+  trackingUrl?: string;
+  pickupInstructions?: string;
+  shippedAt?: string;
+  deliveredAt?: string;
+  lastTrackingSyncAt?: string;
+  confirmationEmailSentAt?: string;
+  statusHistory?: OrderStatusEvent[];
+  carrierEvents?: CarrierCheckpoint[];
 }
 
 export interface Review {
   id: string;
   author: string;
+  instagramHandle?: string;
   rating: number;
   date: string;
   comment: string;
   productName: string;
+  productId?: string;
   verified: boolean;
   photoUrl?: string;
 }
 
-export interface OutfitLook {
+export interface Subscriber {
   id: string;
-  image: string;
-  title: string;
-  author: string;
-  taggedProduct: {
-    productId: string;
-    name: string;
-    price: number;
-    position: { top: number; left: number };
-  };
+  email: string;
+  phone?: string;
+  source: 'welcome_popup' | 'footer_newsletter';
+  createdAt: string;
 }
 
 export interface SiteTexts {
@@ -91,20 +123,27 @@ export interface SiteTexts {
   heroSubtitle: string;
   heroPrimaryCta: string;
   heroSecondaryCta: string;
+  heroImageUrl: string;
   marqueeItems: string[];
   catalogTag: string;
   catalogTitle: string;
   catalogSubtitle: string;
+  storySubtitle: string;
   storyTitleLine1: string;
   storyTitleLine2: string;
   storyParagraph: string;
+  storyParagraph2: string;
   storyPhotoCaption: string;
   storySignature: string;
+  storyImageUrl: string;
   promoTitle: string;
   promoSubtitle: string;
   promoButtonText: string;
   promoDismissText: string;
   footerDescription: string;
   whatsappNumber: string;
+  contactEmail: string;
+  instagramHandle: string;
   instagramUrl: string;
+  instagramImages: string[];
 }

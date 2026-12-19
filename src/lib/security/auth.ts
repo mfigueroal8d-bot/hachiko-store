@@ -5,16 +5,29 @@ import { NextRequest } from 'next/server';
 export const ADMIN_COOKIE_NAME = 'hachiko_admin_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
-function getAdminPassword(): string {
-  return process.env.ADMIN_PASSWORD || 'hachiko2026';
+function getAdminPassword(): string | null {
+  const configured = process.env.ADMIN_PASSWORD;
+  if (configured && configured.length > 0) return configured;
+  // Never fall back to a default password in production (fail closed)
+  if (process.env.NODE_ENV === 'production') return null;
+  return 'hachiko2026';
 }
 
 function getSigningSecret(): string {
-  return (
-    process.env.ADMIN_SESSION_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    `hachiko-secret-${getAdminPassword()}`
-  );
+  const secret = process.env.ADMIN_SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (secret && secret.length >= 16) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('ADMIN_SESSION_SECRET is required in production.');
+  }
+  return `dev-hachiko-secret-${getAdminPassword() || 'local'}`;
+}
+
+function sha256Buffer(value: string): Buffer {
+  return crypto.createHash('sha256').update(value, 'utf8').digest();
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  return crypto.timingSafeEqual(sha256Buffer(a), sha256Buffer(b));
 }
 
 function signPayload(payload: string): string {
@@ -26,15 +39,13 @@ function signPayload(payload: string): string {
 
 export function verifyAdminPassword(password: string): boolean {
   const expected = getAdminPassword();
-  const a = Buffer.from(password, 'utf8');
-  const b = Buffer.from(expected, 'utf8');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  if (!expected || !password) return false;
+  return timingSafeStringEqual(password, expected);
 }
 
 export function createAdminSessionToken(): string {
   const expiresAt = Date.now() + SESSION_TTL_MS;
-  const nonce = crypto.randomBytes(12).toString('hex');
+  const nonce = crypto.randomBytes(16).toString('hex');
   const payload = `${expiresAt}.${nonce}`;
   const sig = signPayload(payload);
   return `${payload}.${sig}`;
@@ -48,15 +59,32 @@ export function verifyAdminSessionToken(token: string | undefined | null): boole
   const [expiresStr, nonce, providedSig] = parts;
   const expiresAt = Number(expiresStr);
   if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) return false;
+  if (!/^[a-f0-9]{64}$/i.test(providedSig)) return false;
 
-  const payload = `${expiresStr}.${nonce}`;
-  const expectedSig = signPayload(payload);
+  try {
+    const payload = `${expiresStr}.${nonce}`;
+    const expectedSig = signPayload(payload);
+    return timingSafeStringEqual(providedSig, expectedSig);
+  } catch {
+    return false;
+  }
+}
 
-  const a = Buffer.from(providedSig, 'utf8');
-  const b = Buffer.from(expectedSig, 'utf8');
-  if (a.length !== b.length) return false;
+export function createOrderReceiptToken(orderId: string): string {
+  return signPayload(`order_receipt:${orderId}`);
+}
 
-  return crypto.timingSafeEqual(a, b);
+export function verifyOrderReceiptToken(
+  orderId: string,
+  token: string | undefined | null
+): boolean {
+  if (!orderId || !token || !/^[a-f0-9]{64}$/i.test(token)) return false;
+  try {
+    const expected = createOrderReceiptToken(orderId);
+    return timingSafeStringEqual(token, expected);
+  } catch {
+    return false;
+  }
 }
 
 export function isAdminRequest(req?: NextRequest): boolean {

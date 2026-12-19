@@ -2,75 +2,121 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { Heart, Feather } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 
-export function BrandStory() {
+interface BrandStoryProps {
+  compact?: boolean;
+}
+
+export function BrandStory({ compact = true }: BrandStoryProps) {
   const t = useSiteTexts();
+  const hasStoryImage = Boolean(t.storyImageUrl && t.storyImageUrl.trim());
+
   return (
-    <section id="nosotros" className="py-24 sm:py-32 bg-black text-white relative overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
-          {/* Brand Image - Soft rounded without harsh borders */}
-          <div className="relative aspect-[4/5] w-full rounded-3xl overflow-hidden shadow-2xl">
-            <Image
-              src="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=1200&auto=format&fit=crop&q=80"
-              alt="Taller de confección Hachiko"
-              fill
-              className="object-cover filter grayscale contrast-125 hover:grayscale-0 transition-all duration-1000"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-            <div className="absolute bottom-6 left-6 right-6 p-4">
-              <p className="text-sm font-serif text-white/95 leading-snug">
-                {t.storyPhotoCaption}
-              </p>
-            </div>
+    <section
+      id="nosotros"
+      className="w-full max-w-full py-16 sm:py-24 lg:py-28 bg-ivory border-y border-surface-200/80 scroll-mt-20 overflow-hidden"
+    >
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          {/* Left: Editorial Founder Portrait OR Minimalist Stationery Monogram Card (Zero stock photos) */}
+          <div className="lg:col-span-5 w-full max-w-sm mx-auto lg:max-w-none">
+            {hasStoryImage ? (
+              <figure className="bg-white p-3 border border-surface-200 shadow-sm">
+                <div className="relative aspect-[4/5] w-full overflow-hidden bg-surface-100">
+                  <Image
+                    src={t.storyImageUrl}
+                    alt={t.storyPhotoCaption || 'Daniela Durán — HACHIKO'}
+                    fill
+                    className="object-cover object-center"
+                  />
+                </div>
+                {t.storyPhotoCaption && (
+                  <figcaption className="pt-3 pb-1 text-center text-[11px] font-serif italic text-surface-500">
+                    {t.storyPhotoCaption}
+                  </figcaption>
+                )}
+              </figure>
+            ) : (
+              <div className="bg-white p-8 sm:p-12 border border-surface-200 shadow-[0_1px_2px_rgba(0,0,0,0.03)] aspect-[4/5] flex flex-col justify-between">
+                <div className="flex items-center justify-between border-b border-surface-200 pb-4">
+                  <span className="text-[10px] uppercase tracking-[0.26em] text-surface-400">
+                    {t.storySubtitle || 'Founder’s Note'}
+                  </span>
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-surface-400">
+                    Chile
+                  </span>
+                </div>
+
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <div className="relative w-16 h-16 sm:w-20 sm:h-20 mb-7 opacity-90">
+                    <Image
+                      src="/logo-icon-black.png"
+                      alt="Monograma Hachiko"
+                      fill
+                      className="object-contain"
+                    />
+                  </div>
+                  <p className="font-serif italic text-xl sm:text-2xl text-black/85 font-light leading-relaxed max-w-xs">
+                    &ldquo;{t.storyPhotoCaption || 'Hachiko — By Daniela Durán'}&rdquo;
+                  </p>
+                </div>
+
+                <div className="border-t border-surface-200 pt-4 flex items-center justify-between text-[10px] uppercase tracking-[0.22em] text-surface-400">
+                  <span>HACHIKO</span>
+                  <span>BY DANIELA DURÁN</span>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Text Story - Human, warm, borderless */}
-          <div className="space-y-8">
-            <div>
-              <h2 className="text-3xl sm:text-5xl font-serif font-light leading-tight">
-                {t.storyTitleLine1} <br />
-                <span className="italic font-normal text-surface-200">
-                  {t.storyTitleLine2}
-                </span>
-              </h2>
-            </div>
+          {/* Right: Editorial Founder's Note Letter (Inspired by Founder's Note / About Me / SLO) */}
+          <div className="lg:col-span-7">
+            <div className="bg-white border border-surface-200/90 p-6 sm:p-10 lg:p-14 space-y-6">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.28em] text-surface-400 mb-3">
+                  {t.storySubtitle || 'Founder’s Note'}
+                </p>
+                <h2 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-light text-black leading-[1.08]">
+                  {t.storyTitleLine1}{' '}
+                  <span className="italic font-light">{t.storyTitleLine2}</span>
+                </h2>
+              </div>
 
-            <p className="text-sm sm:text-base text-surface-300 leading-relaxed font-light">
-              {t.storyParagraph}
-            </p>
+              <div className="w-10 h-px bg-surface-300" />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
-              <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-full bg-surface-900 text-white flex-shrink-0">
-                  <Feather className="w-4 h-4" />
-                </div>
+              <div className="space-y-4 text-sm text-surface-600 leading-[1.85] font-light">
+                <p>{t.storyParagraph}</p>
+                {t.storyParagraph2 && <p>{t.storyParagraph2}</p>}
+              </div>
+
+              <div className="pt-6 border-t border-surface-200/80 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
                 <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white">Diseño Exclusivo</h4>
-                  <p className="text-xs text-surface-400 mt-1 font-light leading-relaxed">Colecciones de edición limitada creadas por Daniela Durán.</p>
+                  <div className="relative h-8 w-36 mb-2">
+                    <Image
+                      src="/logo-black.png"
+                      alt="HACHIKO — By Daniela Durán"
+                      fill
+                      className="object-contain object-left"
+                    />
+                  </div>
+                  <p className="text-xs font-serif italic text-surface-500">
+                    {t.storySignature}
+                  </p>
                 </div>
-              </div>
 
-              <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-full bg-surface-900 text-white flex-shrink-0">
-                  <Heart className="w-4 h-4 text-red-500" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white">Confección Local</h4>
-                  <p className="text-xs text-surface-400 mt-1 font-light leading-relaxed">Promovemos el trabajo digno y el talento manufacturero chileno.</p>
-                </div>
+                {compact && (
+                  <Link
+                    href="/nosotros"
+                    className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-black hover:opacity-60 transition border-b border-black pb-1 self-start sm:self-end"
+                  >
+                    <span>Leer nuestra historia</span>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </Link>
+                )}
               </div>
-            </div>
-
-            <div className="pt-6 border-t border-surface-900/80">
-              <div className="relative h-14 w-48 filter invert opacity-90">
-                <Image src="/logo-white.png" alt="HACHIKO Firma" fill className="object-contain" />
-              </div>
-              <p className="text-xs text-surface-400 mt-2 font-serif italic">
-                {t.storySignature}
-              </p>
             </div>
           </div>
         </div>

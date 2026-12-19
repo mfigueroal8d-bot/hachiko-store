@@ -15,23 +15,23 @@ export function ToastContainer() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className="pointer-events-auto bg-black text-white p-3.5 rounded shadow-2xl flex items-center justify-between gap-3 border border-surface-800 animate-slide-up"
+          className="pointer-events-auto bg-black text-white px-4 py-3.5 shadow-2xl flex items-center justify-between gap-3 border border-surface-800 animate-slide-up"
         >
           <div className="flex items-center gap-3">
             {toast.productImage ? (
-              <div className="relative w-10 h-12 bg-surface-900 rounded overflow-hidden flex-shrink-0">
+              <div className="relative w-9 h-12 bg-surface-900 overflow-hidden flex-shrink-0">
                 <Image src={toast.productImage} alt="Prenda" fill className="object-cover" />
               </div>
             ) : toast.type === 'success' ? (
-              <div className="w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center flex-shrink-0">
-                <Check className="w-4 h-4" />
+              <div className="w-6 h-6 border border-white/30 text-white flex items-center justify-center flex-shrink-0">
+                <Check className="w-3.5 h-3.5" strokeWidth={1.5} />
               </div>
             ) : (
-              <div className="w-7 h-7 rounded-full bg-surface-800 text-surface-200 flex items-center justify-center flex-shrink-0">
-                <Info className="w-4 h-4" />
+              <div className="w-6 h-6 border border-white/20 text-surface-300 flex items-center justify-center flex-shrink-0">
+                <Info className="w-3.5 h-3.5" strokeWidth={1.5} />
               </div>
             )}
-            <p className="text-xs font-medium leading-snug">{toast.message}</p>
+            <p className="text-xs font-light tracking-wide leading-snug">{toast.message}</p>
           </div>
 
           <button
@@ -39,7 +39,7 @@ export function ToastContainer() {
             className="text-surface-400 hover:text-white p-1"
             aria-label="Cerrar notificación"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         </div>
       ))}
