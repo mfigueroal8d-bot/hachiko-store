@@ -8,7 +8,10 @@ import {
 import { getPaymentInfo } from '@/lib/mercadopago';
 import { verifyMercadoPagoSignature } from '@/lib/security/signature';
 import { rateLimit } from '@/lib/security/rateLimit';
-import { sendOrderConfirmationEmails } from '@/lib/mailer';
+import {
+  sendOrderConfirmationEmails,
+  sendOrderStatusUpdateEmail,
+} from '@/lib/mailer';
 
 export async function POST(req: NextRequest) {
   try {
@@ -82,6 +85,7 @@ export async function POST(req: NextRequest) {
                 if (emailResults?.customerResult?.ok || emailResults?.ownerResult?.ok) {
                   await updateOrderDetails(orderId, {
                     confirmationEmailSentAt: new Date().toISOString(),
+                    notifiedStatus: emailResults?.customerResult?.ok ? 'approved' : undefined,
                     source: 'mercadopago',
                   }).catch(console.error);
                 } else if (emailResults) {
@@ -94,17 +98,49 @@ export async function POST(req: NextRequest) {
               }
             } else if (status === 'rejected' || status === 'cancelled') {
               if (!hasOrderBeenPaid(existingOrder)) {
-                await updateOrderStatus(orderId, 'rejected', id, 'mercadopago');
+                const updated =
+                  existingOrder.status === 'rejected'
+                    ? existingOrder
+                    : await updateOrderStatus(orderId, 'rejected', id, 'mercadopago');
+                const alreadyNotified = updated?.notifiedStatuses?.includes('rejected');
+                if (updated && !alreadyNotified) {
+                  const mailRes = await sendOrderStatusUpdateEmail(updated).catch((err) => {
+                    console.error('Error sending rejected order email (webhook):', err);
+                    return null;
+                  });
+                  if (mailRes?.ok) {
+                    await updateOrderDetails(orderId, {
+                      notifiedStatus: 'rejected',
+                      source: 'mercadopago',
+                    }).catch(console.error);
+                  }
+                }
               }
             } else if (status === 'in_process' || status === 'pending') {
               // Keep order in 'pending' (do NOT set 'in_process' which means "En preparación" after payment!)
-              if (!hasOrderBeenPaid(existingOrder) && existingOrder.paymentId !== id) {
-                await updateOrderDetails(orderId, {
-                  status: 'pending',
-                  paymentId: id,
-                  note: 'Pago en validación por Mercado Pago',
-                  source: 'mercadopago',
-                });
+              if (!hasOrderBeenPaid(existingOrder)) {
+                const updated =
+                  existingOrder.paymentId === id
+                    ? existingOrder
+                    : await updateOrderDetails(orderId, {
+                        status: 'pending',
+                        paymentId: id,
+                        note: 'Pago en validación por Mercado Pago',
+                        source: 'mercadopago',
+                      });
+                const alreadyNotified = updated?.notifiedStatuses?.includes('pending');
+                if (updated && !alreadyNotified) {
+                  const mailRes = await sendOrderStatusUpdateEmail(updated).catch((err) => {
+                    console.error('Error sending pending order email (webhook):', err);
+                    return null;
+                  });
+                  if (mailRes?.ok) {
+                    await updateOrderDetails(orderId, {
+                      notifiedStatus: 'pending',
+                      source: 'mercadopago',
+                    }).catch(console.error);
+                  }
+                }
               }
             }
           }

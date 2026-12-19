@@ -93,6 +93,9 @@ export interface Order {
   deliveredAt?: string;
   lastTrackingSyncAt?: string;
   confirmationEmailSentAt?: string;
+  notifiedStatuses?: OrderStatus[];
+  lastEmailSentAt?: string;
+  lastEmailStatus?: OrderStatus;
   statusHistory?: OrderStatusEvent[];
   carrierEvents?: CarrierCheckpoint[];
 }

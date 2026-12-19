@@ -27,6 +27,8 @@ import {
   RotateCcw,
   Star,
   ExternalLink,
+  Mail,
+  ArrowRight,
 } from 'lucide-react';
 
 interface CategoryItem {
@@ -76,6 +78,7 @@ export default function AdminPage() {
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [orderFeedback, setOrderFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [trackingModalOrder, setTrackingModalOrder] = useState<Order | null>(null);
+  const [trackingModalError, setTrackingModalError] = useState<string | null>(null);
   const [trackingForm, setTrackingForm] = useState<{
     status: Order['status'];
     trackingNumber: string;
@@ -305,12 +308,51 @@ export default function AdminPage() {
     setIsAuthenticated(false);
   };
 
-  // Update order status
-  const handleOrderStatusChange = async (orderId: string, newStatus: Order['status']) => {
-    setUpdatingOrderId(orderId);
+  const ORDER_STATUS_TEXT: Record<Order['status'], string> = {
+    pending: 'Pendiente',
+    approved: 'Pago confirmado',
+    in_process: 'En preparación',
+    ready_to_ship: 'Listo para envío',
+    shipped: 'Enviado (Blue Express)',
+    out_for_delivery: 'En reparto hoy',
+    ready_for_pickup: 'Listo para retiro',
+    delivered: 'Entregado',
+    rejected: 'Rechazado',
+  };
+
+  const getNextStepAction = (
+    order: Order
+  ): { status: Order['status']; label: string; requiresManualTracking?: boolean } | null => {
+    switch (order.status) {
+      case 'pending':
+        return { status: 'approved', label: 'Confirmar pago' };
+      case 'approved':
+        return { status: 'in_process', label: 'En preparación' };
+      case 'in_process':
+        return { status: 'ready_to_ship', label: 'Listo p/ envío' };
+      case 'ready_to_ship':
+        return { status: 'shipped', label: 'Enviar (Blue Express)', requiresManualTracking: true };
+      case 'shipped':
+        return { status: 'out_for_delivery', label: 'En reparto hoy' };
+      case 'out_for_delivery':
+      case 'ready_for_pickup':
+        return { status: 'delivered', label: 'Entregado' };
+      default:
+        return null;
+    }
+  };
+
+  // Update order status (enforces manual Blue Express tracking modal for 'shipped')
+  const handleOrderStatusChange = async (order: Order, newStatus: Order['status']) => {
+    if (newStatus === 'shipped' && !order.trackingNumber?.trim()) {
+      handleOpenTrackingModal(order, 'shipped');
+      return;
+    }
+
+    setUpdatingOrderId(order.id);
     setOrderFeedback(null);
     try {
-      const res = await fetch(`/api/orders/${orderId}`, {
+      const res = await fetch(`/api/orders/${order.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus, notifyCustomer: true }),
@@ -318,11 +360,23 @@ export default function AdminPage() {
       const data = await res.json();
       if (res.ok) {
         fetchOrders();
-        const emailNote = data.emailSent
-          ? ' y aviso enviado por correo a la clienta.'
-          : '.';
-        setOrderFeedback({ text: `Estado actualizado correctamente${emailNote}` });
-        setTimeout(() => setOrderFeedback(null), 5000);
+        if (data.emailError) {
+          setOrderFeedback({
+            text: `Estado actualizado a "${ORDER_STATUS_TEXT[newStatus]}", pero el correo falló: ${data.emailError}`,
+            isError: true,
+          });
+        } else if (data.emailSent) {
+          setOrderFeedback({
+            text: `Pedido ${order.orderNumber} → "${ORDER_STATUS_TEXT[newStatus]}" · Correo enviado automáticamente a ${order.customer.email}.`,
+          });
+        } else {
+          setOrderFeedback({
+            text: `Pedido ${order.orderNumber} actualizado a "${ORDER_STATUS_TEXT[newStatus]}".`,
+          });
+        }
+        setTimeout(() => setOrderFeedback(null), 6500);
+      } else if (data.requiresTracking) {
+        handleOpenTrackingModal(order, 'shipped');
       } else {
         setOrderFeedback({ text: data.error || 'No se pudo actualizar el pedido.', isError: true });
       }
@@ -334,15 +388,46 @@ export default function AdminPage() {
     }
   };
 
-  const handleOpenTrackingModal = (order: Order) => {
+  const handleResendOrderEmail = async (order: Order) => {
+    setUpdatingOrderId(order.id);
+    setOrderFeedback(null);
+    try {
+      const res = await fetch(`/api/orders/${order.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resendEmail: true, notifyCustomer: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data.emailSent) {
+        fetchOrders();
+        setOrderFeedback({
+          text: `Correo de "${ORDER_STATUS_TEXT[order.status]}" reenviado a ${order.customer.email}.`,
+        });
+        setTimeout(() => setOrderFeedback(null), 5000);
+      } else {
+        setOrderFeedback({
+          text: data.emailError || data.error || 'No se pudo reenviar el correo.',
+          isError: true,
+        });
+      }
+    } catch {
+      setOrderFeedback({ text: 'Error de conexión al reenviar el correo.', isError: true });
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  const handleOpenTrackingModal = (order: Order, forcedStatus?: Order['status']) => {
+    setTrackingModalError(null);
     setTrackingModalOrder(order);
     setTrackingForm({
       status:
-        order.status === 'approved' || order.status === 'in_process' || order.status === 'ready_to_ship'
+        forcedStatus ||
+        (order.status === 'approved' || order.status === 'in_process' || order.status === 'ready_to_ship'
           ? 'shipped'
-          : order.status,
+          : order.status),
       trackingNumber: order.trackingNumber || '',
-      trackingCarrier: order.trackingCarrier || 'Blue Express',
+      trackingCarrier: 'Blue Express',
       trackingUrl: order.trackingUrl || '',
       pickupInstructions: order.pickupInstructions || '',
       notifyCustomer: true,
@@ -371,6 +456,15 @@ export default function AdminPage() {
   const handleSaveTracking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trackingModalOrder) return;
+    setTrackingModalError(null);
+
+    if (trackingForm.status === 'shipped' && !trackingForm.trackingNumber.trim()) {
+      setTrackingModalError(
+        'Debes ingresar el número de seguimiento manual de Blue Express para marcar como Enviado.'
+      );
+      return;
+    }
+
     setIsSavingTracking(true);
     setOrderFeedback(null);
     try {
@@ -390,20 +484,27 @@ export default function AdminPage() {
       if (res.ok) {
         setTrackingModalOrder(null);
         fetchOrders();
-        const emailInfo = !trackingForm.notifyCustomer
-          ? ' (sin notificación por correo).'
-          : data.emailSent
-          ? ' y correo de seguimiento enviado a la clienta.'
-          : '.';
-        setOrderFeedback({
-          text: `Pedido ${trackingModalOrder.orderNumber} guardado${emailInfo}`,
-        });
-        setTimeout(() => setOrderFeedback(null), 6000);
+        if (trackingForm.notifyCustomer && data.emailError) {
+          setOrderFeedback({
+            text: `Pedido ${trackingModalOrder.orderNumber} guardado, pero falló el correo: ${data.emailError}`,
+            isError: true,
+          });
+        } else {
+          const emailInfo = !trackingForm.notifyCustomer
+            ? ' (sin notificación por correo).'
+            : data.emailSent
+            ? ` · Correo de seguimiento Blue Express enviado a ${trackingModalOrder.customer.email}.`
+            : '.';
+          setOrderFeedback({
+            text: `Pedido ${trackingModalOrder.orderNumber} guardado${emailInfo}`,
+          });
+        }
+        setTimeout(() => setOrderFeedback(null), 6500);
       } else {
-        setOrderFeedback({ text: data.error || 'Error guardando seguimiento.', isError: true });
+        setTrackingModalError(data.error || 'Error guardando seguimiento.');
       }
     } catch {
-      setOrderFeedback({ text: 'Error de conexión al guardar seguimiento.', isError: true });
+      setTrackingModalError('Error de conexión al guardar seguimiento.');
     } finally {
       setIsSavingTracking(false);
     }
@@ -1376,14 +1477,54 @@ export default function AdminPage() {
                                 )}
                               </div>
                             )}
+
+                            {order.notifiedStatuses && order.notifiedStatuses.length > 0 && (
+                              <div
+                                className="inline-flex items-center gap-1 text-[10px] text-surface-500"
+                                title={`Estados avisados por correo: ${order.notifiedStatuses
+                                  .map((s) => ORDER_STATUS_TEXT[s] || s)
+                                  .join(', ')}`}
+                              >
+                                <Mail className="w-2.5 h-2.5 text-surface-500 flex-shrink-0" />
+                                <span>
+                                  {order.notifiedStatuses.length} correo
+                                  {order.notifiedStatuses.length !== 1 ? 's' : ''} enviado
+                                  {order.notifiedStatuses.length !== 1 ? 's' : ''}
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </td>
                         <td className="p-3.5 whitespace-nowrap">
                           <div className="flex flex-col gap-1.5">
+                            {(() => {
+                              const nextAction = getNextStepAction(order);
+                              if (!nextAction) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={updatingOrderId === order.id}
+                                  onClick={() => handleOrderStatusChange(order, nextAction.status)}
+                                  className={`px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition disabled:opacity-50 ${
+                                    nextAction.requiresManualTracking
+                                      ? 'bg-red-600 hover:bg-red-700 text-white'
+                                      : 'bg-black hover:bg-surface-800 text-white'
+                                  }`}
+                                  title={
+                                    nextAction.requiresManualTracking
+                                      ? 'Abrir ingreso manual de N° de seguimiento Blue Express'
+                                      : `Avanzar a ${nextAction.label} y enviar correo automático`
+                                  }
+                                >
+                                  <ArrowRight className="w-3 h-3" />
+                                  <span>{nextAction.label}</span>
+                                </button>
+                              );
+                            })()}
                             <select
                               value={order.status}
                               disabled={updatingOrderId === order.id}
-                              onChange={(e) => handleOrderStatusChange(order.id, e.target.value as any)}
+                              onChange={(e) => handleOrderStatusChange(order, e.target.value as any)}
                               className="text-xs bg-surface-50 border border-surface-300 rounded px-2 py-1 focus:outline-none focus:border-black font-semibold"
                             >
                               <option value="pending">Pendiente</option>
@@ -1396,14 +1537,25 @@ export default function AdminPage() {
                               <option value="delivered">Entregado</option>
                               <option value="rejected">Rechazado</option>
                             </select>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenTrackingModal(order)}
-                              className="px-2.5 py-1 bg-black hover:bg-surface-800 text-white rounded text-[10px] font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition"
-                            >
-                              <Truck className="w-3 h-3" />
-                              <span>{order.trackingNumber ? 'Editar seguimiento' : '+ N° Seguimiento'}</span>
-                            </button>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenTrackingModal(order)}
+                                className="flex-1 px-2 py-1 bg-surface-100 hover:bg-black hover:text-white text-black rounded text-[10px] font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition"
+                              >
+                                <Truck className="w-3 h-3" />
+                                <span>{order.trackingNumber ? 'N° Blue Express' : '+ Código BX'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={updatingOrderId === order.id}
+                                onClick={() => handleResendOrderEmail(order)}
+                                className="px-2 py-1 bg-surface-100 hover:bg-black hover:text-white text-surface-700 rounded text-[10px] font-bold inline-flex items-center justify-center transition disabled:opacity-50"
+                                title={`Reenviar correo de "${ORDER_STATUS_TEXT[order.status]}" a ${order.customer.email}`}
+                              >
+                                <Mail className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
                         </td>
                       </tr>
@@ -1962,15 +2114,28 @@ export default function AdminPage() {
             </p>
 
             <form onSubmit={handleSaveTracking} className="space-y-4 text-xs">
+              {trackingForm.status === 'shipped' && (
+                <div className="p-3.5 bg-surface-50 border-l-2 border-red-600 text-[11px] text-surface-700 leading-relaxed">
+                  Ingresa el <strong className="text-black">número de seguimiento manual de Blue Express</strong>. Al guardar, se generará el enlace oficial de rastreo y se enviará el correo automático a la clienta.
+                </div>
+              )}
+
+              {trackingModalError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold">
+                  {trackingModalError}
+                </div>
+              )}
+
               <div>
                 <label className="block font-bold text-black uppercase tracking-wider mb-1">
                   Estado del pedido
                 </label>
                 <select
                   value={trackingForm.status}
-                  onChange={(e) =>
-                    setTrackingForm({ ...trackingForm, status: e.target.value as Order['status'] })
-                  }
+                  onChange={(e) => {
+                    setTrackingModalError(null);
+                    setTrackingForm({ ...trackingForm, status: e.target.value as Order['status'] });
+                  }}
                   className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-semibold text-black"
                 >
                   <option value="pending">Pendiente</option>
@@ -1998,26 +2163,33 @@ export default function AdminPage() {
                     className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-semibold text-black"
                   >
                     <option value="Blue Express">Blue Express</option>
-                    <option value="Starken">Starken</option>
-                    <option value="Chilexpress">Chilexpress</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block font-bold text-black uppercase tracking-wider mb-1">
-                    N° de seguimiento
+                    N° de seguimiento Blue Express {trackingForm.status === 'shipped' ? '*' : ''}
                   </label>
                   <input
                     type="text"
-                    placeholder="Ej: 1234567890"
+                    required={trackingForm.status === 'shipped'}
+                    autoFocus={trackingForm.status === 'shipped'}
+                    placeholder="Ej: 9981234567"
                     value={trackingForm.trackingNumber}
-                    onChange={(e) =>
-                      setTrackingForm({ ...trackingForm, trackingNumber: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setTrackingModalError(null);
+                      setTrackingForm({ ...trackingForm, trackingNumber: e.target.value });
+                    }}
                     className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono font-semibold text-black"
                   />
                 </div>
               </div>
+
+              {trackingForm.trackingNumber.trim() && !trackingForm.trackingUrl.trim() && (
+                <p className="text-[11px] text-surface-500 font-mono truncate">
+                  Link automático: https://www.blue.cl/seguimiento/?n_seguimiento={trackingForm.trackingNumber.trim()}
+                </p>
+              )}
 
               <div>
                 <label className="block font-bold text-surface-500 uppercase tracking-wider mb-1">

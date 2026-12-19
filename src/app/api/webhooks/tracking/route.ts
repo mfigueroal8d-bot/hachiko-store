@@ -170,6 +170,12 @@ export async function POST(req: NextRequest) {
     if (shouldAdvance && updated) {
       const mailRes = await sendOrderStatusUpdateEmail(updated).catch(() => null);
       emailSent = Boolean(mailRes?.ok);
+      if (emailSent) {
+        await updateOrderDetails(updated.id, {
+          notifiedStatus: updated.status,
+          source: 'carrier',
+        }).catch(() => null);
+      }
     }
 
     return NextResponse.json({

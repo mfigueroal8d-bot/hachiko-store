@@ -1,13 +1,29 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Clock, ArrowRight, MessageCircle } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 
-export default function CheckoutPendingPage() {
+function PendingContent() {
+  const searchParams = useSearchParams();
+  const orderId = searchParams.get('orderId');
+  const orderNumber = searchParams.get('orderNumber');
+  const receiptToken = searchParams.get('token');
+  const paymentId = searchParams.get('payment_id') || searchParams.get('collection_id');
   const t = useSiteTexts();
   const whatsapp = t.whatsappNumber || '56976689003';
+
+  useEffect(() => {
+    if (orderId && receiptToken && paymentId) {
+      fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId, receiptToken }),
+      }).catch(console.error);
+    }
+  }, [orderId, receiptToken, paymentId]);
 
   return (
     <div className="max-w-xl mx-auto px-5 py-20 text-center">
@@ -21,12 +37,12 @@ export default function CheckoutPendingPage() {
         </h1>
 
         <p className="text-xs sm:text-sm text-surface-600 mb-8 leading-relaxed font-light">
-          Tu pago está en proceso de acreditación por Mercado Pago. En cuanto se confirme, recibirás tu comprobante y prepararemos tu despacho por Blue Express.
+          Tu pago está en proceso de acreditación por Mercado Pago. En cuanto se confirme, recibirás tu comprobante por correo y prepararemos tu despacho por Blue Express.
         </p>
 
         <div className="flex flex-col sm:flex-row flex-wrap gap-3 justify-center">
           <Link
-            href="/seguimiento"
+            href={orderNumber ? `/seguimiento?orden=${encodeURIComponent(orderNumber)}` : '/seguimiento'}
             className="px-6 py-3.5 bg-black text-white text-[11px] uppercase tracking-[0.2em] hover:bg-surface-800 transition flex items-center justify-center gap-2"
           >
             <span>Seguir mi pedido</span>
@@ -50,5 +66,13 @@ export default function CheckoutPendingPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function CheckoutPendingPage() {
+  return (
+    <Suspense fallback={<div className="py-20 text-center text-surface-500 text-xs">Cargando estado...</div>}>
+      <PendingContent />
+    </Suspense>
   );
 }

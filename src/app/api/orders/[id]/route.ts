@@ -118,6 +118,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     pickupInstructions,
     note,
     notifyCustomer,
+    resendEmail,
     receiptToken,
   } = body as {
     status?: OrderStatus;
@@ -128,6 +129,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     pickupInstructions?: string;
     note?: string;
     notifyCustomer?: boolean;
+    resendEmail?: boolean;
     receiptToken?: string;
   };
 
@@ -157,6 +159,22 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       pickupInstructions !== undefined ? sanitizeString(pickupInstructions, 200) : undefined;
     const cleanNote = note !== undefined ? sanitizeString(note, 200) : undefined;
 
+    // Enforce manual Blue Express tracking number before marking an order as 'shipped'
+    const effectiveTrackingNumber =
+      cleanTrackingNumber !== undefined
+        ? cleanTrackingNumber.trim()
+        : (previous.trackingNumber || '').trim();
+    if (status === 'shipped' && !effectiveTrackingNumber) {
+      return NextResponse.json(
+        {
+          error:
+            'Para marcar el pedido como Enviado debes ingresar el número de seguimiento manual de Blue Express.',
+          requiresTracking: true,
+        },
+        { status: 400 }
+      );
+    }
+
     const updated = await updateOrderDetails(id, {
       status,
       paymentId: paymentId ? sanitizeString(paymentId, 80) : undefined,
@@ -185,28 +203,45 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     let emailSent = false;
     let emailError: string | undefined;
+    let finalOrder = updated;
 
-    if (notifyCustomer !== false && (statusChanged || trackingAdded)) {
+    if (notifyCustomer !== false && (statusChanged || trackingAdded || resendEmail)) {
       if (updated.status === 'approved' && !previous.confirmationEmailSentAt) {
-        const res = await sendOrderConfirmationEmails(updated).catch(() => null);
-        emailSent = Boolean(res?.customerResult?.ok);
-        emailError = res?.customerResult?.error;
-        if (res?.customerResult?.ok || res?.ownerResult?.ok) {
-          await updateOrderDetails(id, {
+        const res = await sendOrderConfirmationEmails(updated).catch((err) => ({
+          customerResult: { ok: false, provider: 'none' as const, error: err?.message || 'Error enviando correo' },
+          ownerResult: { ok: false, provider: 'none' as const, error: err?.message || 'Error enviando correo' },
+        }));
+        emailSent = Boolean(res.customerResult?.ok);
+        emailError = res.customerResult?.ok ? undefined : res.customerResult?.error;
+        if (res.customerResult?.ok || res.ownerResult?.ok) {
+          const stamped = await updateOrderDetails(id, {
             confirmationEmailSentAt: new Date().toISOString(),
+            notifiedStatus: res.customerResult?.ok ? 'approved' : undefined,
             source: 'admin',
-          }).catch(console.error);
+          }).catch(() => null);
+          if (stamped) finalOrder = stamped;
         }
-      } else if (updated.status !== 'pending') {
-        const res = await sendOrderStatusUpdateEmail(updated).catch(() => null);
-        emailSent = Boolean(res?.ok);
-        emailError = res?.error;
+      } else {
+        const res = await sendOrderStatusUpdateEmail(updated).catch((err) => ({
+          ok: false,
+          provider: 'none' as const,
+          error: err?.message || 'Error enviando correo',
+        }));
+        emailSent = Boolean(res.ok);
+        emailError = res.ok ? undefined : res.error;
+        if (res.ok) {
+          const stamped = await updateOrderDetails(id, {
+            notifiedStatus: updated.status,
+            source: 'admin',
+          }).catch(() => null);
+          if (stamped) finalOrder = stamped;
+        }
       }
     }
 
     return NextResponse.json({
       success: true,
-      order: updated,
+      order: finalOrder,
       emailSent,
       emailError,
     });
@@ -256,39 +291,89 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   if (isMercadoPagoConfigured() && paymentId) {
     const paymentInfo = await getPaymentInfo(paymentId);
-    if (
-      paymentInfo &&
-      paymentInfo.external_reference === existing.id &&
-      paymentInfo.status === 'approved'
-    ) {
-      const alreadyPaid = hasOrderBeenPaid(existing);
-      const targetOrder = alreadyPaid
-        ? existing
-        : await updateOrderStatus(id, 'approved', paymentId, 'mercadopago');
+    if (paymentInfo && paymentInfo.external_reference === existing.id) {
+      if (paymentInfo.status === 'approved') {
+        const alreadyPaid = hasOrderBeenPaid(existing);
+        const targetOrder = alreadyPaid
+          ? existing
+          : await updateOrderStatus(id, 'approved', paymentId, 'mercadopago');
 
-      if (targetOrder && !targetOrder.confirmationEmailSentAt) {
-        const emailResults = await sendOrderConfirmationEmails(targetOrder).catch((err) => {
-          console.error('Error sending order confirmation emails (success redirect):', err);
-          return null;
-        });
-        if (emailResults?.customerResult?.ok || emailResults?.ownerResult?.ok) {
-          await updateOrderDetails(id, {
-            confirmationEmailSentAt: new Date().toISOString(),
-            source: 'mercadopago',
-          }).catch(console.error);
-        } else if (emailResults) {
-          console.error('Order confirmation emails failed (success redirect):', {
-            orderNumber: targetOrder.orderNumber,
-            customerError: emailResults.customerResult?.error,
-            ownerError: emailResults.ownerResult?.error,
+        if (targetOrder && !targetOrder.confirmationEmailSentAt) {
+          const emailResults = await sendOrderConfirmationEmails(targetOrder).catch((err) => {
+            console.error('Error sending order confirmation emails (success redirect):', err);
+            return null;
           });
+          if (emailResults?.customerResult?.ok || emailResults?.ownerResult?.ok) {
+            await updateOrderDetails(id, {
+              confirmationEmailSentAt: new Date().toISOString(),
+              notifiedStatus: emailResults?.customerResult?.ok ? 'approved' : undefined,
+              source: 'mercadopago',
+            }).catch(console.error);
+          } else if (emailResults) {
+            console.error('Order confirmation emails failed (success redirect):', {
+              orderNumber: targetOrder.orderNumber,
+              customerError: emailResults.customerResult?.error,
+              ownerError: emailResults.ownerResult?.error,
+            });
+          }
         }
+
+        return NextResponse.json({
+          success: true,
+          order: targetOrder ? sanitizeReceiptOrder(targetOrder) : null,
+        });
       }
 
-      return NextResponse.json({
-        success: true,
-        order: targetOrder ? sanitizeReceiptOrder(targetOrder) : null,
-      });
+      if (
+        (paymentInfo.status === 'rejected' || paymentInfo.status === 'cancelled') &&
+        !hasOrderBeenPaid(existing)
+      ) {
+        const targetOrder =
+          existing.status === 'rejected'
+            ? existing
+            : await updateOrderStatus(id, 'rejected', paymentId, 'mercadopago');
+        if (targetOrder && !targetOrder.notifiedStatuses?.includes('rejected')) {
+          const mailRes = await sendOrderStatusUpdateEmail(targetOrder).catch(() => null);
+          if (mailRes?.ok) {
+            await updateOrderDetails(id, {
+              notifiedStatus: 'rejected',
+              source: 'mercadopago',
+            }).catch(console.error);
+          }
+        }
+        return NextResponse.json({
+          success: true,
+          order: targetOrder ? sanitizeReceiptOrder(targetOrder) : null,
+        });
+      }
+
+      if (
+        (paymentInfo.status === 'pending' || paymentInfo.status === 'in_process') &&
+        !hasOrderBeenPaid(existing)
+      ) {
+        const targetOrder =
+          existing.paymentId === paymentId
+            ? existing
+            : await updateOrderDetails(id, {
+                status: 'pending',
+                paymentId,
+                note: 'Pago en validación por Mercado Pago',
+                source: 'mercadopago',
+              });
+        if (targetOrder && !targetOrder.notifiedStatuses?.includes('pending')) {
+          const mailRes = await sendOrderStatusUpdateEmail(targetOrder).catch(() => null);
+          if (mailRes?.ok) {
+            await updateOrderDetails(id, {
+              notifiedStatus: 'pending',
+              source: 'mercadopago',
+            }).catch(console.error);
+          }
+        }
+        return NextResponse.json({
+          success: true,
+          order: targetOrder ? sanitizeReceiptOrder(targetOrder) : null,
+        });
+      }
     }
   }
 

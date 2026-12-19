@@ -86,6 +86,9 @@ interface TrackingMeta {
   deliveredAt?: string;
   lastTrackingSyncAt?: string;
   confirmationEmailSentAt?: string;
+  notifiedStatuses?: OrderStatus[];
+  lastEmailSentAt?: string;
+  lastEmailStatus?: OrderStatus;
   statusHistory?: OrderStatusEvent[];
   carrierEvents?: CarrierCheckpoint[];
 }
@@ -121,6 +124,9 @@ function buildTrackingMeta(order: Order): TrackingMeta {
     deliveredAt: order.deliveredAt,
     lastTrackingSyncAt: order.lastTrackingSyncAt,
     confirmationEmailSentAt: order.confirmationEmailSentAt,
+    notifiedStatuses: order.notifiedStatuses,
+    lastEmailSentAt: order.lastEmailSentAt,
+    lastEmailStatus: order.lastEmailStatus,
     statusHistory: order.statusHistory,
     carrierEvents: order.carrierEvents,
   };
@@ -194,6 +200,20 @@ function rowToOrder(row: any): Order {
   const deliveredAt = row.delivered_at ?? fallbackMeta.deliveredAt ?? undefined;
   const lastTrackingSyncAt = fallbackMeta.lastTrackingSyncAt ?? undefined;
   const confirmationEmailSentAt = fallbackMeta.confirmationEmailSentAt ?? undefined;
+  const notifiedStatuses = Array.isArray(fallbackMeta.notifiedStatuses)
+    ? (fallbackMeta.notifiedStatuses.filter((s) =>
+        VALID_ORDER_STATUSES.includes(s as OrderStatus)
+      ) as OrderStatus[])
+    : confirmationEmailSentAt
+    ? (['approved'] as OrderStatus[])
+    : [];
+  const lastEmailSentAt = fallbackMeta.lastEmailSentAt ?? confirmationEmailSentAt ?? undefined;
+  const lastEmailStatus =
+    fallbackMeta.lastEmailStatus && VALID_ORDER_STATUSES.includes(fallbackMeta.lastEmailStatus)
+      ? fallbackMeta.lastEmailStatus
+      : confirmationEmailSentAt
+      ? 'approved'
+      : undefined;
   const pickupInstructions = fallbackMeta.pickupInstructions ?? undefined;
   const carrierEvents = Array.isArray(fallbackMeta.carrierEvents)
     ? fallbackMeta.carrierEvents
@@ -230,6 +250,9 @@ function rowToOrder(row: any): Order {
     deliveredAt: deliveredAt || undefined,
     lastTrackingSyncAt: lastTrackingSyncAt || undefined,
     confirmationEmailSentAt: confirmationEmailSentAt || undefined,
+    notifiedStatuses,
+    lastEmailSentAt: lastEmailSentAt || undefined,
+    lastEmailStatus,
     statusHistory: rawHistory,
     carrierEvents,
   };
@@ -424,6 +447,8 @@ export interface OrderUpdatePatch {
   carrierEvents?: CarrierCheckpoint[];
   lastTrackingSyncAt?: string;
   confirmationEmailSentAt?: string;
+  notifiedStatus?: OrderStatus;
+  lastEmailSentAt?: string;
 }
 
 export async function updateOrderDetails(
@@ -486,6 +511,15 @@ export async function updateOrderDetails(
     });
   }
 
+  const existingNotified: OrderStatus[] = Array.isArray(existing.notifiedStatuses)
+    ? [...existing.notifiedStatuses]
+    : existing.confirmationEmailSentAt
+    ? ['approved']
+    : [];
+  if (patch.notifiedStatus && !existingNotified.includes(patch.notifiedStatus)) {
+    existingNotified.push(patch.notifiedStatus);
+  }
+
   const updatedOrder: Order = {
     ...existing,
     status: nextStatus,
@@ -504,6 +538,9 @@ export async function updateOrderDetails(
     lastTrackingSyncAt: patch.lastTrackingSyncAt ?? existing.lastTrackingSyncAt,
     confirmationEmailSentAt:
       patch.confirmationEmailSentAt ?? existing.confirmationEmailSentAt,
+    notifiedStatuses: existingNotified,
+    lastEmailSentAt: patch.lastEmailSentAt ?? (patch.notifiedStatus ? nowIso : existing.lastEmailSentAt),
+    lastEmailStatus: patch.notifiedStatus ?? existing.lastEmailStatus,
     statusHistory: history,
     carrierEvents: patch.carrierEvents ?? existing.carrierEvents ?? [],
   };

@@ -113,8 +113,8 @@ export async function createCheckoutPreference(
         },
         back_urls: {
           success: `${baseUrl}/checkout/success?orderId=${orderId}&token=${encodeURIComponent(receiptToken)}`,
-          pending: `${baseUrl}/checkout/pending?orderId=${orderId}&orderNumber=${encodeURIComponent(orderNumber)}`,
-          failure: `${baseUrl}/checkout/failure?orderId=${orderId}`,
+          pending: `${baseUrl}/checkout/pending?orderId=${orderId}&orderNumber=${encodeURIComponent(orderNumber)}&token=${encodeURIComponent(receiptToken)}`,
+          failure: `${baseUrl}/checkout/failure?orderId=${orderId}&orderNumber=${encodeURIComponent(orderNumber)}&token=${encodeURIComponent(receiptToken)}`,
         },
         auto_return: 'approved',
         notification_url: `${baseUrl}/api/webhooks/mercadopago`,

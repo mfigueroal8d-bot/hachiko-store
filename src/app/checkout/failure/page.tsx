@@ -1,13 +1,28 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { X, RefreshCw, MessageCircle } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 
-export default function CheckoutFailurePage() {
+function FailureContent() {
+  const searchParams = useSearchParams();
+  const orderId = searchParams.get('orderId');
+  const receiptToken = searchParams.get('token');
+  const paymentId = searchParams.get('payment_id') || searchParams.get('collection_id');
   const t = useSiteTexts();
   const whatsapp = t.whatsappNumber || '56976689003';
+
+  useEffect(() => {
+    if (orderId && receiptToken && paymentId) {
+      fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId, receiptToken }),
+      }).catch(console.error);
+    }
+  }, [orderId, receiptToken, paymentId]);
 
   return (
     <div className="max-w-xl mx-auto px-5 py-20 text-center">
@@ -45,5 +60,13 @@ export default function CheckoutFailurePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function CheckoutFailurePage() {
+  return (
+    <Suspense fallback={<div className="py-20 text-center text-surface-500 text-xs">Cargando estado...</div>}>
+      <FailureContent />
+    </Suspense>
   );
 }

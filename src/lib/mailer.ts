@@ -224,6 +224,10 @@ async function sendViaSmtps(opts: {
   });
 }
 
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function sendViaResend(opts: {
   to: string;
   subject: string;
@@ -232,31 +236,46 @@ async function sendViaResend(opts: {
 }): Promise<EmailSendResult> {
   const apiKey = process.env.RESEND_API_KEY || '';
   const from = process.env.RESEND_FROM_EMAIL || 'HACHIKO <onboarding@resend.dev>';
+  const maxAttempts = 3;
 
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [opts.to],
-        reply_to: opts.replyTo || DEFAULT_OWNER_EMAIL,
-        subject: opts.subject,
-        html: opts.html,
-      }),
-    });
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from,
+          to: [opts.to],
+          reply_to: opts.replyTo || DEFAULT_OWNER_EMAIL,
+          subject: opts.subject,
+          html: opts.html,
+        }),
+      });
 
-    if (!res.ok) {
+      if (res.ok) {
+        return { ok: true, provider: 'resend' };
+      }
+
       const errBody = await res.text();
+      const retryable = res.status === 429 || res.status >= 500;
+      if (retryable && attempt < maxAttempts) {
+        await sleep(attempt * 700);
+        continue;
+      }
       return { ok: false, provider: 'resend', error: `Resend (${res.status}): ${errBody}` };
+    } catch (err: any) {
+      if (attempt < maxAttempts) {
+        await sleep(attempt * 700);
+        continue;
+      }
+      return { ok: false, provider: 'resend', error: err?.message || 'Error de red con Resend' };
     }
-    return { ok: true, provider: 'resend' };
-  } catch (err: any) {
-    return { ok: false, provider: 'resend', error: err?.message || 'Error de red con Resend' };
   }
+
+  return { ok: false, provider: 'resend', error: 'No se pudo enviar el correo vía Resend.' };
 }
 
 async function sendViaBrevo(opts: {
@@ -676,65 +695,67 @@ export async function sendOrderConfirmationEmails(order: Order): Promise<{
   const adminUrl = `${STORE_BASE}/admin`;
   const safeOrderNum = escapeHtml(order.orderNumber);
 
-  const [customerResult, ownerResult] = await Promise.all([
-    sendEmail({
-      to: order.customer.email,
-      subject: `Pago confirmado · Pedido ${order.orderNumber} — HACHIKO`,
-      html: wrapEditorialLayout(
-        `
-        ${emailEyebrow(`Pedido ${safeOrderNum} · Pago confirmado`)}
-        ${emailTitle('¡Gracias por tu <em>compra</em>!')}
-        <p style="font-family:${SANS};font-size:14px;line-height:1.8;color:#44403C;margin:0 0 18px;text-align:center;">
-          Hola ${escapeHtml(order.customer.firstName)}, recibimos tu pedido <strong style="color:#111111;">${safeOrderNum}</strong> y confirmamos tu pago. Te avisaremos por correo en cada etapa hasta que tus prendas lleguen a tus manos.
-        </p>
-        ${renderEmailProgressBar('approved')}
-        ${summaryBlock}
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF9F7;border:1px solid #E7E5E0;margin:20px 0 28px;">
-          <tr>
-            <td style="padding:18px 20px;font-family:${SANS};font-size:12px;color:#57534E;line-height:1.75;">
-              <p style="font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:#75716B;margin:0 0 8px;">Dirección de despacho · Blue Express${order.shippingMode === 'por_pagar' ? ' (Por pagar en destino)' : ''}</p>
-              <strong style="color:#111111;">${escapeHtml(order.customer.firstName)} ${escapeHtml(order.customer.lastName)}</strong><br/>
-              ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}<br/>
-              ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}
-            </td>
-          </tr>
-        </table>
-        ${emailButton(trackPageUrl, 'Rastrear mi pedido en vivo')}
-      `,
-        { preheader: `Pago confirmado para tu pedido ${order.orderNumber}. Sigue el envío en vivo.` }
-      ),
-    }),
-    sendEmail({
-      to: DEFAULT_OWNER_EMAIL,
-      subject: `Nuevo pedido pagado ${order.orderNumber} (${formatCLP(order.total)})`,
-      html: wrapEditorialLayout(
-        `
-        ${emailEyebrow('Nueva venta confirmada')}
-        ${emailTitle(`Pedido ${safeOrderNum}`)}
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF9F7;border:1px solid #E7E5E0;margin:16px 0 20px;">
-          <tr>
-            <td style="padding:18px 20px;font-family:${SANS};font-size:13px;line-height:1.85;color:#44403C;">
-              <strong style="color:#111111;">Clienta:</strong> ${escapeHtml(order.customer.firstName)} ${escapeHtml(order.customer.lastName)}<br/>
-              <strong style="color:#111111;">RUT:</strong> ${escapeHtml(order.customer.rut)}<br/>
-              <strong style="color:#111111;">Correo:</strong> ${escapeHtml(order.customer.email)}<br/>
-              <strong style="color:#111111;">Teléfono:</strong> ${escapeHtml(order.customer.phone)}<br/>
-              <strong style="color:#111111;">Despacho:</strong> ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}, ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}<br/>
-              <strong style="color:#111111;">Modalidad envío:</strong> ${order.shippingMode === 'por_pagar' ? '<span style="color:#B91C1C;font-weight:700;">POR PAGAR EN DESTINO (Blue Express)</span>' : `Pagado en compra (${escapeHtml(formatCLP(order.shippingCost))})`}
-            </td>
-          </tr>
-        </table>
-        ${summaryBlock}
-        <div style="margin-top:24px;">
-          ${emailButton(adminUrl, 'Gestionar pedido en panel')}
-        </div>
-      `,
-        {
-          preheader: `Nueva venta de ${order.customer.firstName} ${order.customer.lastName} por ${formatCLP(order.total)}.`,
-          showSignature: false,
-        }
-      ),
-    }),
-  ]);
+  const customerResult = await sendEmail({
+    to: order.customer.email,
+    subject: `Pago confirmado · Pedido ${order.orderNumber} — HACHIKO`,
+    html: wrapEditorialLayout(
+      `
+      ${emailEyebrow(`Pedido ${safeOrderNum} · Pago confirmado`)}
+      ${emailTitle('¡Gracias por tu <em>compra</em>!')}
+      <p style="font-family:${SANS};font-size:14px;line-height:1.8;color:#44403C;margin:0 0 18px;text-align:center;">
+        Hola ${escapeHtml(order.customer.firstName)}, recibimos tu pedido <strong style="color:#111111;">${safeOrderNum}</strong> y confirmamos tu pago. Te avisaremos por correo en cada etapa hasta que tus prendas lleguen a tus manos.
+      </p>
+      ${renderEmailProgressBar('approved')}
+      ${summaryBlock}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF9F7;border:1px solid #E7E5E0;margin:20px 0 28px;">
+        <tr>
+          <td style="padding:18px 20px;font-family:${SANS};font-size:12px;color:#57534E;line-height:1.75;">
+            <p style="font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:#75716B;margin:0 0 8px;">Dirección de despacho · Blue Express${order.shippingMode === 'por_pagar' ? ' (Por pagar en destino)' : ''}</p>
+            <strong style="color:#111111;">${escapeHtml(order.customer.firstName)} ${escapeHtml(order.customer.lastName)}</strong><br/>
+            ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}<br/>
+            ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}
+          </td>
+        </tr>
+      </table>
+      ${emailButton(trackPageUrl, 'Rastrear mi pedido en vivo')}
+    `,
+      { preheader: `Pago confirmado para tu pedido ${order.orderNumber}. Sigue el envío en vivo.` }
+    ),
+  });
+
+  // Pause briefly before the second send so Resend's 2 req/s rate limit is never triggered
+  await sleep(600);
+
+  const ownerResult = await sendEmail({
+    to: DEFAULT_OWNER_EMAIL,
+    subject: `Nuevo pedido pagado ${order.orderNumber} (${formatCLP(order.total)})`,
+    html: wrapEditorialLayout(
+      `
+      ${emailEyebrow('Nueva venta confirmada')}
+      ${emailTitle(`Pedido ${safeOrderNum}`)}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF9F7;border:1px solid #E7E5E0;margin:16px 0 20px;">
+        <tr>
+          <td style="padding:18px 20px;font-family:${SANS};font-size:13px;line-height:1.85;color:#44403C;">
+            <strong style="color:#111111;">Clienta:</strong> ${escapeHtml(order.customer.firstName)} ${escapeHtml(order.customer.lastName)}<br/>
+            <strong style="color:#111111;">RUT:</strong> ${escapeHtml(order.customer.rut)}<br/>
+            <strong style="color:#111111;">Correo:</strong> ${escapeHtml(order.customer.email)}<br/>
+            <strong style="color:#111111;">Teléfono:</strong> ${escapeHtml(order.customer.phone)}<br/>
+            <strong style="color:#111111;">Despacho:</strong> ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}, ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}<br/>
+            <strong style="color:#111111;">Modalidad envío:</strong> ${order.shippingMode === 'por_pagar' ? '<span style="color:#B91C1C;font-weight:700;">POR PAGAR EN DESTINO (Blue Express)</span>' : `Pagado en compra (${escapeHtml(formatCLP(order.shippingCost))})`}
+          </td>
+        </tr>
+      </table>
+      ${summaryBlock}
+      <div style="margin-top:24px;">
+        ${emailButton(adminUrl, 'Gestionar pedido en panel')}
+      </div>
+    `,
+      {
+        preheader: `Nueva venta de ${order.customer.firstName} ${order.customer.lastName} por ${formatCLP(order.total)}.`,
+        showSignature: false,
+      }
+    ),
+  });
 
   return { customerResult, ownerResult };
 }
@@ -818,6 +839,21 @@ export async function sendOrderStatusUpdateEmail(order: Order): Promise<EmailSen
 
   const cfg = statusConfig[order.status] || statusConfig.in_process;
 
+  const porPagarBlock =
+    order.shippingMode === 'por_pagar' &&
+    ['ready_to_ship', 'shipped', 'out_for_delivery', 'ready_for_pickup'].includes(order.status)
+      ? `
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF9F7;border-left:3px solid #B91C1C;margin:18px 0;">
+          <tr>
+            <td style="padding:14px 18px;font-family:${SANS};font-size:12px;line-height:1.7;color:#44403C;">
+              <strong style="color:#B91C1C;text-transform:uppercase;font-size:10px;letter-spacing:0.18em;">Modalidad · Envío por pagar en destino</strong><br/>
+              Recuerda que elegiste <strong style="color:#111111;">Envío por pagar</strong>: cancelarás el costo del despacho directamente a ${carrier} al recibir o retirar tu paquete.
+            </td>
+          </tr>
+        </table>
+      `
+      : '';
+
   const pickupBlock =
     order.status === 'ready_for_pickup' && order.pickupInstructions
       ? `
@@ -880,6 +916,7 @@ export async function sendOrderStatusUpdateEmail(order: Order): Promise<EmailSen
         ${cfg.body}
       </p>
       ${renderEmailProgressBar(order.status)}
+      ${porPagarBlock}
       ${pickupBlock}
       ${latestCarrierBlock}
       ${trackingBlock}

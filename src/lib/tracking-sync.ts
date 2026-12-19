@@ -331,10 +331,18 @@ export async function syncOrderCarrierTracking(
   }
 
   let emailSent = false;
+  let finalSaved = saved;
   if (shouldAdvanceStatus) {
     const mailRes = await sendOrderStatusUpdateEmail(saved).catch(() => null);
     emailSent = Boolean(mailRes?.ok);
+    if (emailSent) {
+      const stamped = await updateOrderDetails(saved.id, {
+        notifiedStatus: nextStatus,
+        source: 'carrier',
+      }).catch(() => null);
+      if (stamped) finalSaved = stamped;
+    }
   }
 
-  return { order: saved, updated: shouldAdvanceStatus, emailSent };
+  return { order: finalSaved, updated: shouldAdvanceStatus, emailSent };
 }

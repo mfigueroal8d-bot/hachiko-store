@@ -43,6 +43,7 @@ interface TrackedOrder {
   region: string;
   subtotal: number;
   shippingCost: number;
+  shippingMode?: 'prepaid' | 'por_pagar';
   discount: number;
   total: number;
   items: {
@@ -587,7 +588,11 @@ function TrackingContent() {
               <div className="pt-3 border-t border-surface-100 space-y-1.5 text-xs font-light text-surface-600">
                 <div className="flex justify-between">
                   <span>Envío Blue Express</span>
-                  <span className="text-black">{formatCLP(tracked.shippingCost)}</span>
+                  <span className="text-black">
+                    {tracked.shippingMode === 'por_pagar'
+                      ? 'Por pagar en destino'
+                      : formatCLP(tracked.shippingCost)}
+                  </span>
                 </div>
                 {tracked.discount > 0 && (
                   <div className="flex justify-between">
