@@ -35,6 +35,7 @@ function sanitizeReceiptOrder(order: Order) {
     items: order.items,
     subtotal: order.subtotal,
     shippingCost: order.shippingCost,
+    shippingMode: order.shippingMode || 'prepaid',
     discount: order.discount,
     total: order.total,
     status: order.status,

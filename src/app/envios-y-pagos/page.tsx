@@ -79,7 +79,7 @@ export default function EnviosYPagosPage() {
             3. Tarifas de envío por región
           </h2>
           <p className="text-xs text-surface-500">
-            El valor del despacho por Blue Express se calcula automáticamente al seleccionar tu región y comuna en el checkout.
+            El valor del despacho por Blue Express se calcula automáticamente al seleccionar tu región y comuna en el checkout. También puedes elegir la opción <strong className="font-medium text-black">Envío por pagar en destino</strong> para cancelar el despacho directamente a Blue Express al recibir tu pedido.
           </p>
 
           <div className="border border-surface-200 bg-ivory/60 px-5 py-3 overflow-x-auto">

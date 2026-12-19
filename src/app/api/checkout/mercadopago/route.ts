@@ -3,7 +3,7 @@ import { getStoreProducts } from '@/lib/products-store';
 import { CHILE_REGIONS } from '@/data/chile-regions';
 import { createCheckoutPreference } from '@/lib/mercadopago';
 import { saveOrder } from '@/lib/orders';
-import { Order, CartItem, CustomerDetails } from '@/types';
+import { Order, CartItem, CustomerDetails, ShippingPaymentMode } from '@/types';
 import { validateRUT } from '@/lib/formatters';
 import { rateLimit } from '@/lib/security/rateLimit';
 import { sanitizeString, sanitizeEmail, sanitizePhone } from '@/lib/security/sanitize';
@@ -29,6 +29,9 @@ export async function POST(req: NextRequest) {
       quantity: number;
     }[];
     const rawDiscountCode = body.discountCode as string | undefined;
+    const rawShippingMode = body.shippingMode as string | undefined;
+    const shippingMode: ShippingPaymentMode =
+      rawShippingMode === 'por_pagar' ? 'por_pagar' : 'prepaid';
 
     // 2. INPUT VALIDATION & SANITIZATION
     if (!rawItems || !Array.isArray(rawItems) || rawItems.length === 0) {
@@ -128,7 +131,8 @@ export async function POST(req: NextRequest) {
     const regionObj = CHILE_REGIONS.find(
       (r) => r.name === customer.region || r.id === customer.region
     );
-    const shippingCost = regionObj ? regionObj.baseShippingCost : 3990;
+    const shippingCost =
+      shippingMode === 'por_pagar' ? 0 : regionObj ? regionObj.baseShippingCost : 3990;
 
     // 6. PROMO CODE DISCOUNT (HACHIKO10 -> 10% OFF)
     let discount = 0;
@@ -150,6 +154,7 @@ export async function POST(req: NextRequest) {
       items: validatedCartItems,
       subtotal,
       shippingCost,
+      shippingMode,
       discount,
       total,
       customer,

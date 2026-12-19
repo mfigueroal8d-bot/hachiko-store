@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { CarrierCheckpoint, Order, OrderStatus, OrderStatusEvent } from '@/types';
+import { CarrierCheckpoint, Order, OrderStatus, OrderStatusEvent, ShippingPaymentMode } from '@/types';
 import { getSupabaseAdmin } from './supabase';
 
 const ORDERS_FILE_PATH = path.join(process.cwd(), 'data', 'orders.json');
@@ -77,6 +77,7 @@ function ensureLocalStorage() {
 
 interface TrackingMeta {
   detailedStatus?: OrderStatus;
+  shippingMode?: ShippingPaymentMode;
   trackingNumber?: string;
   trackingCarrier?: string;
   trackingUrl?: string;
@@ -107,6 +108,7 @@ export function hasOrderBeenPaid(order: Order): boolean {
 function buildTrackingMeta(order: Order): TrackingMeta {
   return {
     detailedStatus: order.status,
+    shippingMode: order.shippingMode || 'prepaid',
     trackingNumber: order.trackingNumber,
     trackingCarrier: order.trackingCarrier || (order.trackingNumber ? DEFAULT_CARRIER : undefined),
     trackingUrl:
@@ -211,6 +213,8 @@ function rowToOrder(row: any): Order {
     items: row.items || [],
     subtotal: row.subtotal,
     shippingCost: row.shipping_cost,
+    shippingMode:
+      fallbackMeta.shippingMode === 'por_pagar' ? 'por_pagar' : 'prepaid',
     discount: row.discount,
     total: row.total,
     customer: rawCustomer as Order['customer'],

@@ -68,6 +68,8 @@ export interface CarrierCheckpoint {
   tag?: string;
 }
 
+export type ShippingPaymentMode = 'prepaid' | 'por_pagar';
+
 export interface Order {
   id: string;
   orderNumber: string;
@@ -75,6 +77,7 @@ export interface Order {
   items: CartItem[];
   subtotal: number;
   shippingCost: number;
+  shippingMode?: ShippingPaymentMode;
   discount: number;
   total: number;
   customer: CustomerDetails;

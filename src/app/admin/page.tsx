@@ -1305,6 +1305,11 @@ export default function AdminPage() {
                           <div className="font-semibold text-black">{order.customer.commune}</div>
                           <div className="text-[11px] text-surface-500">{order.customer.address}</div>
                           <div className="text-[10px] text-surface-400">{order.customer.region}</div>
+                          {order.shippingMode === 'por_pagar' && (
+                            <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[9px] font-bold uppercase tracking-wider">
+                              Envío por pagar
+                            </span>
+                          )}
                         </td>
                         <td className="p-3.5">
                           <div className="space-y-1 max-w-xs">

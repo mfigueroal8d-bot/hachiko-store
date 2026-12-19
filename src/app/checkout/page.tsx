@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { CHILE_REGIONS } from '@/data/chile-regions';
 import { formatCLP, formatRUT, validateRUT } from '@/lib/formatters';
-import { CustomerDetails } from '@/types';
+import { CustomerDetails, ShippingPaymentMode } from '@/types';
 import { ShieldCheck, Truck, Lock, ArrowLeft, CreditCard, AlertCircle } from 'lucide-react';
 
 export default function CheckoutPage() {
@@ -27,6 +27,7 @@ export default function CheckoutPage() {
     notes: '',
   });
 
+  const [shippingMode, setShippingMode] = useState<ShippingPaymentMode>('prepaid');
   const [rutError, setRutError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -34,7 +35,7 @@ export default function CheckoutPage() {
   const currentRegion = CHILE_REGIONS.find((r) => r.name === formData.region) || CHILE_REGIONS[0];
   const comunasList = currentRegion.comunas;
 
-  const shippingCost = currentRegion.baseShippingCost;
+  const shippingCost = shippingMode === 'por_pagar' ? 0 : currentRegion.baseShippingCost;
 
   const grandTotal = Math.max(0, subtotal + shippingCost - discountAmount);
 
@@ -98,6 +99,7 @@ export default function CheckoutPage() {
           })),
           customer: formData,
           discountCode,
+          shippingMode,
         }),
       });
 
@@ -335,6 +337,54 @@ export default function CheckoutPage() {
                     className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
                   />
                 </div>
+
+                {/* Shipping Payment Mode Selector */}
+                <div className="mt-5">
+                  <label className="block text-xs font-semibold text-surface-700 mb-2">
+                    Modalidad de envío (Blue Express) *
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShippingMode('prepaid')}
+                      className={`p-3.5 text-left border transition ${
+                        shippingMode === 'prepaid'
+                          ? 'border-black bg-surface-50 ring-1 ring-black'
+                          : 'border-surface-200 bg-white hover:border-surface-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-black">Pagar envío ahora</span>
+                        <span className="text-xs font-mono font-bold text-black">
+                          {formatCLP(currentRegion.baseShippingCost)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-surface-500 mt-1 leading-snug">
+                        Incluye el valor del despacho Blue Express en tu pago con Mercado Pago.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShippingMode('por_pagar')}
+                      className={`p-3.5 text-left border transition ${
+                        shippingMode === 'por_pagar'
+                          ? 'border-black bg-surface-50 ring-1 ring-black'
+                          : 'border-surface-200 bg-white hover:border-surface-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-black">Envío por pagar</span>
+                        <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 bg-black text-white">
+                          En destino
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-surface-500 mt-1 leading-snug">
+                        Pagas el despacho directamente a Blue Express al recibir tu pedido ($0 ahora).
+                      </p>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {/* Payment Section */}
@@ -438,7 +488,9 @@ export default function CheckoutPage() {
                   <Truck className="w-3.5 h-3.5 text-surface-400" />
                   <span>Despacho a {formData.commune}:</span>
                 </span>
-                <span>{formatCLP(shippingCost)}</span>
+                <span className={shippingMode === 'por_pagar' ? 'font-semibold text-black' : ''}>
+                  {shippingMode === 'por_pagar' ? 'Por pagar en destino' : formatCLP(shippingCost)}
+                </span>
               </div>
 
               <div className="pt-3 border-t border-surface-200 flex justify-between text-base font-bold text-black">

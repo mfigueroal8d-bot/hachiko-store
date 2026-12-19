@@ -69,6 +69,7 @@ export async function POST(req: NextRequest) {
           region: order.customer.region,
           subtotal: order.subtotal,
           shippingCost: order.shippingCost,
+          shippingMode: order.shippingMode || 'prepaid',
           discount: order.discount,
           total: order.total,
           items: order.items.map((item) => ({

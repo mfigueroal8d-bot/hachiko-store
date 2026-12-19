@@ -632,7 +632,11 @@ function renderOrderItemsTable(order: Order, includeTotals = true): string {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;">
         <tr>
           <td style="padding:6px 0;font-family:${SANS};font-size:12px;color:#75716B;">Envío Blue Express</td>
-          <td align="right" style="padding:6px 0;font-family:${SANS};font-size:12px;color:#111111;">${escapeHtml(formatCLP(order.shippingCost))}</td>
+          <td align="right" style="padding:6px 0;font-family:${SANS};font-size:12px;color:#111111;">${
+            order.shippingMode === 'por_pagar'
+              ? '<strong>Por pagar en destino</strong>'
+              : escapeHtml(formatCLP(order.shippingCost))
+          }</td>
         </tr>
         ${
           order.discount > 0
@@ -688,7 +692,7 @@ export async function sendOrderConfirmationEmails(order: Order): Promise<{
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF9F7;border:1px solid #E7E5E0;margin:20px 0 28px;">
           <tr>
             <td style="padding:18px 20px;font-family:${SANS};font-size:12px;color:#57534E;line-height:1.75;">
-              <p style="font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:#75716B;margin:0 0 8px;">Dirección de despacho · Blue Express</p>
+              <p style="font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:#75716B;margin:0 0 8px;">Dirección de despacho · Blue Express${order.shippingMode === 'por_pagar' ? ' (Por pagar en destino)' : ''}</p>
               <strong style="color:#111111;">${escapeHtml(order.customer.firstName)} ${escapeHtml(order.customer.lastName)}</strong><br/>
               ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}<br/>
               ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}
@@ -714,7 +718,8 @@ export async function sendOrderConfirmationEmails(order: Order): Promise<{
               <strong style="color:#111111;">RUT:</strong> ${escapeHtml(order.customer.rut)}<br/>
               <strong style="color:#111111;">Correo:</strong> ${escapeHtml(order.customer.email)}<br/>
               <strong style="color:#111111;">Teléfono:</strong> ${escapeHtml(order.customer.phone)}<br/>
-              <strong style="color:#111111;">Despacho:</strong> ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}, ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}
+              <strong style="color:#111111;">Despacho:</strong> ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}, ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}<br/>
+              <strong style="color:#111111;">Modalidad envío:</strong> ${order.shippingMode === 'por_pagar' ? '<span style="color:#B91C1C;font-weight:700;">POR PAGAR EN DESTINO (Blue Express)</span>' : `Pagado en compra (${escapeHtml(formatCLP(order.shippingCost))})`}
             </td>
           </tr>
         </table>

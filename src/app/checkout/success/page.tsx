@@ -111,6 +111,11 @@ function SuccessContent() {
                   </h4>
                   <p>{order.customer.address} {order.customer.apartment ? `(${order.customer.apartment})` : ''}</p>
                   <p>{order.customer.commune}, {order.customer.region}</p>
+                  {order.shippingMode === 'por_pagar' && (
+                    <p className="mt-1.5 inline-block text-[10px] uppercase tracking-wider font-semibold bg-black text-white px-2 py-0.5">
+                      Envío por pagar en destino
+                    </p>
+                  )}
                 </div>
               </div>
 
