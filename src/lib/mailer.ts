@@ -1,8 +1,15 @@
 import tls from 'tls';
 import { Order, OrderStatus, Subscriber } from '@/types';
 import { formatCLP } from './formatters';
+import { generateOrderReceiptPdf } from './receipt-pdf';
 
 export type EmailProvider = 'resend' | 'brevo' | 'smtp' | 'none';
+
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+}
 
 export interface EmailSendResult {
   ok: boolean;
@@ -84,6 +91,7 @@ async function sendViaSmtps(opts: {
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }): Promise<EmailSendResult> {
   const host = process.env.SMTP_HOST || 'smtp.gmail.com';
   const port = Number(process.env.SMTP_PORT || 465);
@@ -185,6 +193,9 @@ async function sendViaSmtps(opts: {
         await sendCmd(`RCPT TO:<${safeTo}>`, [250, 251]);
         await sendCmd('DATA', [354]);
 
+        const hasAttachments = Array.isArray(opts.attachments) && opts.attachments.length > 0;
+        const boundary = `hachiko_mix_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
         const headers = [
           `From: ${safeFrom}`,
           `To: <${safeTo}>`,
@@ -193,14 +204,31 @@ async function sendViaSmtps(opts: {
           `Date: ${new Date().toUTCString()}`,
           `Message-ID: <${Date.now()}.${Math.random().toString(36).slice(2)}@tiendahachiko.cl>`,
           'MIME-Version: 1.0',
-          'Content-Type: text/html; charset=UTF-8',
-          'Content-Transfer-Encoding: base64',
+          hasAttachments
+            ? `Content-Type: multipart/mixed; boundary="${boundary}"`
+            : 'Content-Type: text/html; charset=UTF-8',
+          hasAttachments ? '' : 'Content-Transfer-Encoding: base64',
         ]
           .filter(Boolean)
           .join('\r\n');
 
-        const encodedBody = wrapBase64(Buffer.from(opts.html, 'utf8').toString('base64'));
-        socket.write(`${headers}\r\n\r\n${encodedBody}\r\n.\r\n`);
+        const encodedHtml = wrapBase64(Buffer.from(opts.html, 'utf8').toString('base64'));
+        if (!hasAttachments) {
+          socket.write(`${headers}\r\n\r\n${encodedHtml}\r\n.\r\n`);
+        } else {
+          const parts: string[] = [
+            `--${boundary}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${encodedHtml}`,
+          ];
+          for (const att of opts.attachments!) {
+            const safeFilename = stripHeaderCrlf(att.filename).replace(/"/g, '');
+            const ctype = att.contentType || 'application/pdf';
+            const b64 = wrapBase64(att.content.toString('base64'));
+            parts.push(
+              `--${boundary}\r\nContent-Type: ${ctype}; name="${safeFilename}"\r\nContent-Disposition: attachment; filename="${safeFilename}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}`
+            );
+          }
+          socket.write(`${headers}\r\n\r\n${parts.join('\r\n')}\r\n--${boundary}--\r\n.\r\n`);
+        }
 
         const dataResp = await readResponse();
         if (dataResp.code !== 250) {
@@ -233,10 +261,19 @@ async function sendViaResend(opts: {
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }): Promise<EmailSendResult> {
   const apiKey = process.env.RESEND_API_KEY || '';
   const from = process.env.RESEND_FROM_EMAIL || 'HACHIKO <onboarding@resend.dev>';
   const maxAttempts = 3;
+
+  const resendAttachments =
+    opts.attachments && opts.attachments.length > 0
+      ? opts.attachments.map((att) => ({
+          filename: att.filename,
+          content: att.content.toString('base64'),
+        }))
+      : undefined;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -252,6 +289,7 @@ async function sendViaResend(opts: {
           reply_to: opts.replyTo || DEFAULT_OWNER_EMAIL,
           subject: opts.subject,
           html: opts.html,
+          ...(resendAttachments ? { attachments: resendAttachments } : {}),
         }),
       });
 
@@ -283,9 +321,17 @@ async function sendViaBrevo(opts: {
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }): Promise<EmailSendResult> {
   const apiKey = process.env.BREVO_API_KEY || '';
   const fromEmail = process.env.BREVO_FROM_EMAIL || DEFAULT_OWNER_EMAIL;
+  const brevoAttachments =
+    opts.attachments && opts.attachments.length > 0
+      ? opts.attachments.map((att) => ({
+          name: att.filename,
+          content: att.content.toString('base64'),
+        }))
+      : undefined;
 
   try {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -300,6 +346,7 @@ async function sendViaBrevo(opts: {
         replyTo: { email: opts.replyTo || DEFAULT_OWNER_EMAIL },
         subject: opts.subject,
         htmlContent: opts.html,
+        ...(brevoAttachments ? { attachment: brevoAttachments } : {}),
       }),
     });
 
@@ -318,6 +365,7 @@ export async function sendEmail(opts: {
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }): Promise<EmailSendResult> {
   const status = getEmailConfigStatus();
   if (!status.configured) {
@@ -695,15 +743,32 @@ export async function sendOrderConfirmationEmails(order: Order): Promise<{
   const adminUrl = `${STORE_BASE}/admin`;
   const safeOrderNum = escapeHtml(order.orderNumber);
 
+  // Generate editorial Hachiko PDF receipt (best-effort so email never blocks if PDF fails)
+  let receiptAttachments: EmailAttachment[] | undefined;
+  try {
+    const pdfBuffer = await generateOrderReceiptPdf(order);
+    const safeFileOrder = order.orderNumber.replace(/[^A-Za-z0-9_-]/g, '');
+    receiptAttachments = [
+      {
+        filename: `Boleta-${safeFileOrder || 'HACHIKO'}.pdf`,
+        content: pdfBuffer,
+        contentType: 'application/pdf',
+      },
+    ];
+  } catch (pdfErr) {
+    console.error('Error generating receipt PDF attachment:', pdfErr);
+  }
+
   const customerResult = await sendEmail({
     to: order.customer.email,
     subject: `Pago confirmado · Pedido ${order.orderNumber} — HACHIKO`,
+    attachments: receiptAttachments,
     html: wrapEditorialLayout(
       `
       ${emailEyebrow(`Pedido ${safeOrderNum} · Pago confirmado`)}
       ${emailTitle('¡Gracias por tu <em>compra</em>!')}
       <p style="font-family:${SANS};font-size:14px;line-height:1.8;color:#44403C;margin:0 0 18px;text-align:center;">
-        Hola ${escapeHtml(order.customer.firstName)}, recibimos tu pedido <strong style="color:#111111;">${safeOrderNum}</strong> y confirmamos tu pago. Te avisaremos por correo en cada etapa hasta que tus prendas lleguen a tus manos.
+        Hola ${escapeHtml(order.customer.firstName)}, recibimos tu pedido <strong style="color:#111111;">${safeOrderNum}</strong> y confirmamos tu pago. Adjuntamos tu <strong style="color:#111111;">comprobante de compra en PDF</strong> y te avisaremos por correo en cada etapa hasta que tus prendas lleguen a tus manos.
       </p>
       ${renderEmailProgressBar('approved')}
       ${summaryBlock}
@@ -729,6 +794,7 @@ export async function sendOrderConfirmationEmails(order: Order): Promise<{
   const ownerResult = await sendEmail({
     to: DEFAULT_OWNER_EMAIL,
     subject: `Nuevo pedido pagado ${order.orderNumber} (${formatCLP(order.total)})`,
+    attachments: receiptAttachments,
     html: wrapEditorialLayout(
       `
       ${emailEyebrow('Nueva venta confirmada')}
@@ -905,9 +971,27 @@ export async function sendOrderStatusUpdateEmail(order: Order): Promise<EmailSen
 
   const itemsPreview = order.items?.length ? renderOrderItemsTable(order, false) : '';
 
+  let statusAttachments: EmailAttachment[] | undefined;
+  if (order.status === 'approved') {
+    try {
+      const pdfBuffer = await generateOrderReceiptPdf(order);
+      const safeFileOrder = order.orderNumber.replace(/[^A-Za-z0-9_-]/g, '');
+      statusAttachments = [
+        {
+          filename: `Boleta-${safeFileOrder || 'HACHIKO'}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf',
+        },
+      ];
+    } catch (pdfErr) {
+      console.error('Error generating receipt PDF attachment for status email:', pdfErr);
+    }
+  }
+
   return sendEmail({
     to: order.customer.email,
     subject: cfg.subject,
+    attachments: statusAttachments,
     html: wrapEditorialLayout(
       `
       ${emailEyebrow(cfg.eyebrow)}

@@ -29,6 +29,7 @@ import {
   ExternalLink,
   Mail,
   ArrowRight,
+  FileDown,
 } from 'lucide-react';
 
 interface CategoryItem {
@@ -1555,6 +1556,15 @@ export default function AdminPage() {
                               >
                                 <Mail className="w-3 h-3" />
                               </button>
+                              <a
+                                href={`/api/orders/${encodeURIComponent(order.id)}/receipt`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-2 py-1 bg-surface-100 hover:bg-red-600 hover:text-white text-surface-700 rounded text-[10px] font-bold inline-flex items-center justify-center transition"
+                                title={`Descargar Boleta PDF de ${order.orderNumber}`}
+                              >
+                                <FileDown className="w-3 h-3" />
+                              </a>
                             </div>
                           </div>
                         </td>

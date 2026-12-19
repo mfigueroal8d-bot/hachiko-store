@@ -7,7 +7,7 @@ import { useCart } from '@/context/CartContext';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 import { Order } from '@/types';
 import { formatCLP } from '@/lib/formatters';
-import { Check, MessageCircle, ArrowRight, Truck } from 'lucide-react';
+import { Check, MessageCircle, ArrowRight, Truck, FileDown } from 'lucide-react';
 
 function SuccessContent() {
   const searchParams = useSearchParams();
@@ -144,9 +144,23 @@ function SuccessContent() {
         )}
 
         <div className="flex flex-col sm:flex-row flex-wrap gap-3 justify-center">
+          {order && receiptToken && (
+            <a
+              href={`/api/orders/${encodeURIComponent(order.id)}/receipt?token=${encodeURIComponent(receiptToken)}`}
+              className="px-6 py-3.5 bg-black hover:bg-surface-800 text-white text-[11px] uppercase tracking-[0.2em] transition flex items-center justify-center gap-2"
+            >
+              <FileDown className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Descargar Boleta PDF</span>
+            </a>
+          )}
+
           <Link
             href={order ? `/seguimiento?orden=${encodeURIComponent(order.orderNumber)}` : '/seguimiento'}
-            className="px-6 py-3.5 bg-black hover:bg-surface-800 text-white text-[11px] uppercase tracking-[0.2em] transition flex items-center justify-center gap-2"
+            className={`px-6 py-3.5 text-[11px] uppercase tracking-[0.2em] transition flex items-center justify-center gap-2 ${
+              order && receiptToken
+                ? 'border border-black text-black hover:bg-black hover:text-white'
+                : 'bg-black hover:bg-surface-800 text-white'
+            }`}
           >
             <Truck className="w-3.5 h-3.5" strokeWidth={1.5} />
             <span>Seguir mi pedido</span>
