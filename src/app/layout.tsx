@@ -68,7 +68,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es" className={`scroll-smooth ${cormorant.variable} ${jakarta.variable}`}>
-      <body className="font-sans bg-white text-black min-h-screen w-full max-w-full flex flex-col antialiased overflow-x-clip selection:bg-black selection:text-white">
+      <body className="font-sans bg-white text-black min-h-screen w-full max-w-full flex flex-col overflow-x-clip selection:bg-black selection:text-white">
         <SiteTextsProvider>
           <CartProvider>
             <AdminAccessListener />

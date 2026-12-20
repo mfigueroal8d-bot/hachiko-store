@@ -8,13 +8,17 @@ import { ProductCard } from './ProductCard';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 import { Instagram } from 'lucide-react';
 
-export function ProductGrid() {
+interface ProductGridProps {
+  defaultFilter?: string;
+}
+
+export function ProductGrid({ defaultFilter = 'nuevos' }: ProductGridProps) {
   const t = useSiteTexts();
   const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [categories, setCategories] = useState<{ id: string; label: string }[]>(DEFAULT_CATEGORIES);
-  const [selectedFilter, setSelectedFilter] = useState<string>('todos');
+  const [selectedFilter, setSelectedFilter] = useState<string>(defaultFilter);
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
 
   useEffect(() => {
@@ -51,16 +55,18 @@ export function ProductGrid() {
   }, []);
 
   const filterTabs = [
-    { id: 'todos', label: 'Todos' },
     { id: 'nuevos', label: 'Nuevos ingresos' },
+    { id: 'todos', label: 'Todos' },
     { id: 'mas-vendidos', label: 'Más vendidos' },
     ...categories.filter((c) => c.id !== 'todos'),
   ];
 
+  const hasTaggedNewArrivals = products.some((p) => Boolean(p.isNewArrival));
+
   const filteredProducts = products
     .filter((p) => {
       if (selectedFilter === 'todos') return true;
-      if (selectedFilter === 'nuevos') return Boolean(p.isNewArrival);
+      if (selectedFilter === 'nuevos') return hasTaggedNewArrivals ? Boolean(p.isNewArrival) : true;
       if (selectedFilter === 'mas-vendidos') return Boolean(p.isBestSeller);
       return p.category === selectedFilter;
     })

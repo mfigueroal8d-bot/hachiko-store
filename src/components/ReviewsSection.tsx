@@ -207,8 +207,8 @@ export function ReviewsSection() {
             </div>
           )}
 
-          <h2 className="text-3xl sm:text-4xl font-serif font-light text-black">
-            Reseñas de nuestras clientas
+          <h2 className="text-3xl sm:text-4xl font-serif font-medium text-black">
+            Valoraciones de nuestras clientas
           </h2>
           <p className="text-xs sm:text-sm text-surface-500 mt-3 font-light leading-relaxed">
             Experiencias, calce y fotos reales de quienes visten Hachiko.
