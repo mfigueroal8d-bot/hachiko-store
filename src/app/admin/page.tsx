@@ -5,7 +5,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Order, Product, SiteTexts, Review } from '@/types';
 import { formatCLP } from '@/lib/formatters';
-import { sanitizeInstagramFeedUrl } from '@/lib/instagram';
 import { useSiteTexts, useRefreshSiteTexts } from '@/context/SiteTextsContext';
 import {
   ArrowLeft,
@@ -59,12 +58,6 @@ export default function AdminPage() {
   const defaultSiteTexts = useSiteTexts();
   const refreshGlobalSiteTexts = useRefreshSiteTexts();
   const [siteTextsForm, setSiteTextsForm] = useState<SiteTexts>(defaultSiteTexts);
-  const [isTestingIgFeed, setIsTestingIgFeed] = useState(false);
-  const [igFeedStatus, setIgFeedStatus] = useState<{
-    source: string;
-    count: number;
-    error?: string;
-  } | null>(null);
   const [isSavingTexts, setIsSavingTexts] = useState(false);
   const [textsFeedback, setTextsFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus>({
@@ -374,52 +367,6 @@ export default function AdminPage() {
         ? 'Foto de portada quitada y actualizada en vivo.'
         : 'Foto de la fundadora quitada y actualizada en vivo.'
     );
-  };
-
-  const handleSaveAndTestInstagramFeed = async () => {
-    const rawUrl = (siteTextsForm.instagramFeedUrl || '').trim();
-    if (rawUrl && !sanitizeInstagramFeedUrl(rawUrl)) {
-      setIgFeedStatus({
-        source: 'none',
-        count: 0,
-        error: 'URL inválida. Debe ser un enlace oficial de Behold (https://feeds.behold.so/...).',
-      });
-      return;
-    }
-
-    setIsTestingIgFeed(true);
-    setIgFeedStatus(null);
-    try {
-      const saved = await persistSiteTexts(
-        { ...siteTextsForm, instagramFeedUrl: rawUrl ? sanitizeInstagramFeedUrl(rawUrl) : '' },
-        rawUrl
-          ? 'Feed automático de Instagram guardado. Verificando últimos 8 posts...'
-          : 'Feed automático desconectado (se usará la galería manual).'
-      );
-      if (!saved) return;
-
-      const res = await fetch('/api/instagram?refresh=1');
-      const data = await res.json();
-      if (res.ok) {
-        if (rawUrl && data.source !== 'behold' && data.source !== 'instagram_graph') {
-          setIgFeedStatus({
-            source: data.source || 'none',
-            count: data.count || 0,
-            error:
-              'El enlace se guardó, pero aún no devolvió publicaciones. Verifica que el feed en Behold esté activo y publicado.',
-          });
-        } else {
-          setIgFeedStatus({
-            source: data.source || 'none',
-            count: data.count || 0,
-          });
-        }
-      }
-    } catch {
-      setIgFeedStatus({ source: 'none', count: 0, error: 'Error verificando el feed de Instagram.' });
-    } finally {
-      setIsTestingIgFeed(false);
-    }
   };
 
   const handleMoveInstagramPhoto = async (index: number, direction: -1 | 1) => {
@@ -2235,79 +2182,7 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Conexión Automática: Últimos 8 Posts en vivo */}
-            <div className="pt-3 border-t border-surface-100 space-y-3">
-              <div className="p-4 bg-surface-50 border border-surface-200 rounded-xl space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <label className="block font-bold text-black uppercase tracking-wider">
-                      Conexión Automática — Últimos 8 Posts de Instagram
-                    </label>
-                    <p className="text-[11px] text-surface-500 mt-0.5 leading-relaxed">
-                      Conecta tu cuenta <strong>@tiendahachiko.cl</strong> una sola vez (gratis con <strong>behold.so</strong>) y la tienda actualizará sola las fotos y links de tus últimos 8 posts en orden cada vez que publiques.
-                    </p>
-                  </div>
-                  {igFeedStatus && !igFeedStatus.error && (igFeedStatus.source === 'behold' || igFeedStatus.source === 'instagram_graph') && (
-                    <span className="px-2.5 py-1 bg-black text-white rounded-full text-[10px] font-bold uppercase tracking-wider">
-                      ● Automático activo ({igFeedStatus.count} posts)
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="url"
-                    placeholder="https://feeds.behold.so/TU_FEED_ID"
-                    value={siteTextsForm.instagramFeedUrl || ''}
-                    onChange={(e) => {
-                      setIgFeedStatus(null);
-                      setSiteTextsForm({ ...siteTextsForm, instagramFeedUrl: e.target.value });
-                    }}
-                    className="flex-1 px-3.5 py-2.5 bg-white border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
-                  />
-                  <button
-                    type="button"
-                    disabled={isTestingIgFeed || isSavingTexts}
-                    onClick={handleSaveAndTestInstagramFeed}
-                    className="px-5 py-2.5 bg-black hover:bg-red-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isTestingIgFeed ? 'animate-spin' : ''}`} />
-                    <span>{isTestingIgFeed ? 'Verificando...' : 'Conectar y probar'}</span>
-                  </button>
-                </div>
-
-                {igFeedStatus?.error && (
-                  <p className="text-[11px] text-red-600 font-semibold">{igFeedStatus.error}</p>
-                )}
-
-                {igFeedStatus && !igFeedStatus.error && (igFeedStatus.source === 'behold' || igFeedStatus.source === 'instagram_graph') && (
-                  <p className="text-[11px] text-black font-semibold">
-                    ✓ Conectado correctamente: se cargaron los últimos {igFeedStatus.count} posts en orden con sus enlaces reales a Instagram.
-                  </p>
-                )}
-
-                <ol className="text-[11px] text-surface-600 space-y-1 list-decimal list-inside pt-1">
-                  <li>
-                    Entra gratis a{' '}
-                    <a
-                      href="https://behold.so"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline font-semibold text-black"
-                    >
-                      behold.so
-                    </a>{' '}
-                    y conecta <strong>@tiendahachiko.cl</strong> con Instagram.
-                  </li>
-                  <li>
-                    Crea un feed tipo <strong>JSON Feed</strong> (8 posts) y copia el enlace <code className="font-mono bg-white px-1 py-0.5 rounded border border-surface-200">https://feeds.behold.so/...</code>.
-                  </li>
-                  <li>Pégalo arriba y presiona <strong>Conectar y probar</strong>.</li>
-                </ol>
-              </div>
-            </div>
-
-            {/* Galería Editorial Manual (respaldo si no hay feed automático conectado) */}
+            {/* Galería Editorial: Últimos 8 Posts de Instagram en orden */}
             <div className="pt-3 border-t border-surface-100 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -2389,16 +2264,25 @@ export default function AdminPage() {
 
                         <input
                           type="url"
-                          placeholder="Link post IG (opcional)"
+                          placeholder="https://instagram.com/p/..."
                           value={(siteTextsForm.instagramImageLinks || {})[img] || ''}
                           onChange={(e) => handleInstagramPhotoLinkChange(img, e.target.value)}
                           onBlur={() =>
                             persistSiteTexts(
                               siteTextsForm,
-                              'Enlaces de galería Instagram guardados en vivo.'
+                              'Enlace del post de Instagram guardado en vivo.'
                             )
                           }
-                          className="w-full px-2 py-1 bg-white border border-surface-200 rounded-lg text-[10px] font-mono focus:outline-none focus:border-black"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              persistSiteTexts(
+                                siteTextsForm,
+                                'Enlace del post de Instagram guardado en vivo.'
+                              );
+                            }
+                          }}
+                          className="w-full px-2 py-1.5 bg-white border border-surface-200 rounded-lg text-[10px] font-mono focus:outline-none focus:border-black"
                         />
                       </div>
                     </div>
