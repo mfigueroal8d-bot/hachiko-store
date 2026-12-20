@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Order, Product, SiteTexts, Review } from '@/types';
 import { formatCLP } from '@/lib/formatters';
+import { parseInstagramPostUrl } from '@/lib/instagram';
 import { useSiteTexts, useRefreshSiteTexts } from '@/context/SiteTextsContext';
 import {
   ArrowLeft,
@@ -31,8 +32,8 @@ import {
   ArrowRight,
   FileDown,
   Instagram,
-  ChevronLeft,
-  ChevronRight,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 
 interface CategoryItem {
@@ -58,6 +59,8 @@ export default function AdminPage() {
   const defaultSiteTexts = useSiteTexts();
   const refreshGlobalSiteTexts = useRefreshSiteTexts();
   const [siteTextsForm, setSiteTextsForm] = useState<SiteTexts>(defaultSiteTexts);
+  const [newInstagramPostUrl, setNewInstagramPostUrl] = useState('');
+  const [instagramPostError, setInstagramPostError] = useState<string | null>(null);
   const [isSavingTexts, setIsSavingTexts] = useState(false);
   const [textsFeedback, setTextsFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus>({
@@ -369,40 +372,52 @@ export default function AdminPage() {
     );
   };
 
-  const handleMoveInstagramPhoto = async (index: number, direction: -1 | 1) => {
-    const list = [...(siteTextsForm.instagramImages || [])];
+  const handleAddInstagramPost = async () => {
+    setInstagramPostError(null);
+    const parsed = parseInstagramPostUrl(newInstagramPostUrl);
+    if (!parsed) {
+      setInstagramPostError(
+        'Enlace inválido. Pega la URL de un post o reel de Instagram (ej: https://www.instagram.com/p/... o https://www.instagram.com/reel/...).'
+      );
+      return;
+    }
+
+    const current = siteTextsForm.instagramPosts || [];
+    if (current.includes(parsed.canonicalUrl)) {
+      setInstagramPostError('Este enlace ya está agregado.');
+      return;
+    }
+    if (current.length >= 8) {
+      setInstagramPostError('Máximo 8 posts de Instagram. Quita uno para agregar otro.');
+      return;
+    }
+
+    const nextTexts: SiteTexts = {
+      ...siteTextsForm,
+      instagramPosts: [...current, parsed.canonicalUrl],
+    };
+    setSiteTextsForm(nextTexts);
+    setNewInstagramPostUrl('');
+    await persistSiteTexts(nextTexts, 'Post de Instagram conectado y publicado en vivo.');
+  };
+
+  const handleMoveInstagramPost = async (index: number, direction: -1 | 1) => {
+    const list = [...(siteTextsForm.instagramPosts || [])];
     const targetIdx = index + direction;
     if (targetIdx < 0 || targetIdx >= list.length) return;
     [list[index], list[targetIdx]] = [list[targetIdx], list[index]];
-    const nextTexts: SiteTexts = { ...siteTextsForm, instagramImages: list };
+    const nextTexts: SiteTexts = { ...siteTextsForm, instagramPosts: list };
     setSiteTextsForm(nextTexts);
     await persistSiteTexts(nextTexts, 'Orden de los posts de Instagram actualizado en vivo.');
   };
 
-  const handleInstagramPhotoLinkChange = (imgUrl: string, linkValue: string) => {
-    setSiteTextsForm((prev) => ({
-      ...prev,
-      instagramImageLinks: {
-        ...(prev.instagramImageLinks || {}),
-        [imgUrl]: linkValue,
-      },
-    }));
-  };
-
-  const handleRemoveInstagramPhoto = async (index: number) => {
-    const current = siteTextsForm.instagramImages || [];
-    const removedUrl = current[index];
-    const nextImages = current.filter((_, idx) => idx !== index);
-    const nextLinks = { ...(siteTextsForm.instagramImageLinks || {}) };
-    if (removedUrl) delete nextLinks[removedUrl];
-
+  const handleRemoveInstagramPost = async (postUrl: string) => {
     const nextTexts: SiteTexts = {
       ...siteTextsForm,
-      instagramImages: nextImages,
-      instagramImageLinks: nextLinks,
+      instagramPosts: (siteTextsForm.instagramPosts || []).filter((u) => u !== postUrl),
     };
     setSiteTextsForm(nextTexts);
-    await persistSiteTexts(nextTexts, 'Foto de galería Instagram quitada y actualizada en vivo.');
+    await persistSiteTexts(nextTexts, 'Post de Instagram quitado y actualizado en vivo.');
   };
 
   // Check session on mount
@@ -2182,116 +2197,116 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Galería Editorial: Últimos 8 Posts de Instagram en orden */}
+            {/* Conexión Instagram solo por URLs — Últimos 8 Posts en orden */}
             <div className="pt-3 border-t border-surface-100 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <label className="block font-bold text-black uppercase tracking-wider">
-                    Galería Instagram — Últimos 8 Posts en orden ({(siteTextsForm.instagramImages || []).length}/8)
-                  </label>
-                  <p className="text-[11px] text-surface-500 mt-0.5">
-                    Sube las fotos de tus últimos 8 posts. Se muestran en una grilla exacta de 4×2 (2×4 en celular) sin desbordes. Usa las flechas para cambiar el orden y opcionalmente pega el enlace directo de cada post.
-                  </p>
-                </div>
-
-                {(siteTextsForm.instagramImages || []).length < 8 && (
-                  <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-red-600 transition inline-flex items-center gap-1.5 flex-shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>
-                      {isUploadingSiteAsset === 'instagramImages'
-                        ? 'Subiendo y publicando...'
-                        : 'Subir fotos (máx. 8)'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => handleUploadSiteImage('instagramImages', e)}
-                    />
-                  </label>
-                )}
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider">
+                  Posts de Instagram por URL — Últimos 8 en orden ({(siteTextsForm.instagramPosts || []).length}/8)
+                </label>
+                <p className="text-[11px] text-surface-500 mt-0.5">
+                  Pega únicamente los enlaces de hasta 8 publicaciones o Reels de @tiendahachiko.cl. Se publican automáticamente en orden y sin desbordes.
+                </p>
               </div>
 
-              {(siteTextsForm.instagramImages || []).length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                  {(siteTextsForm.instagramImages || []).slice(0, 8).map((img, i, arr) => (
-                    <div
-                      key={`${img}-${i}`}
-                      className="bg-surface-50 border border-surface-200 rounded-xl overflow-hidden flex flex-col min-w-0"
-                    >
-                      <div className="relative w-full aspect-square bg-surface-100 overflow-hidden">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={img}
-                          alt={`Post Instagram #${i + 1}`}
-                          className="absolute inset-0 w-full h-full object-cover object-center"
-                        />
-                        <span className="absolute top-1.5 left-1.5 bg-black/85 text-white text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
-                          #{i + 1}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveInstagramPhoto(i)}
-                          className="absolute top-1.5 right-1.5 p-1 bg-black/80 hover:bg-red-600 text-white rounded-full transition"
-                          title="Quitar foto"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="url"
+                  placeholder="https://www.instagram.com/p/... o https://www.instagram.com/reel/..."
+                  value={newInstagramPostUrl}
+                  onChange={(e) => {
+                    setInstagramPostError(null);
+                    setNewInstagramPostUrl(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddInstagramPost();
+                    }
+                  }}
+                  className="flex-1 px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
+                />
+                <button
+                  type="button"
+                  disabled={
+                    isSavingTexts ||
+                    !newInstagramPostUrl.trim() ||
+                    (siteTextsForm.instagramPosts || []).length >= 8
+                  }
+                  onClick={handleAddInstagramPost}
+                  className="px-5 py-2.5 bg-black hover:bg-red-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Instagram className="w-3.5 h-3.5" />
+                  <span>+ Agregar URL</span>
+                </button>
+              </div>
 
-                      <div className="p-2 space-y-1.5">
-                        <div className="flex items-center justify-between gap-1">
+              {instagramPostError && (
+                <p className="text-[11px] text-red-600 font-semibold">{instagramPostError}</p>
+              )}
+
+              {(siteTextsForm.instagramPosts || []).length > 0 ? (
+                <div className="space-y-2 pt-1">
+                  {(siteTextsForm.instagramPosts || []).slice(0, 8).map((postUrl, i, arr) => {
+                    const parsed = parseInstagramPostUrl(postUrl);
+                    return (
+                      <div
+                        key={postUrl}
+                        className="flex items-center justify-between gap-2 px-3 py-2.5 bg-surface-50 border border-surface-200 rounded-xl"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-2 py-0.5 bg-black text-white text-[10px] font-mono font-bold rounded-full flex-shrink-0">
+                            #{i + 1}
+                          </span>
+                          <span className="px-2 py-0.5 bg-white border border-surface-300 text-black text-[9px] font-bold uppercase tracking-wider rounded-full flex-shrink-0">
+                            {parsed?.type === 'reel' ? 'REEL' : 'POST'}
+                          </span>
+                          <a
+                            href={postUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-mono text-black hover:underline truncate inline-flex items-center gap-1 min-w-0"
+                          >
+                            <span className="truncate">{postUrl}</span>
+                            <ExternalLink className="w-3 h-3 flex-shrink-0 text-surface-400" />
+                          </a>
+                        </div>
+
+                        <div className="flex items-center gap-1 flex-shrink-0">
                           <button
                             type="button"
                             disabled={i === 0 || isSavingTexts}
-                            onClick={() => handleMoveInstagramPhoto(i, -1)}
-                            className="flex-1 py-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg text-[10px] font-bold inline-flex items-center justify-center transition disabled:opacity-30"
-                            title="Mover antes"
+                            onClick={() => handleMoveInstagramPost(i, -1)}
+                            className="p-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg transition disabled:opacity-30"
+                            title="Subir posición"
                           >
-                            <ChevronLeft className="w-3.5 h-3.5" />
+                            <ChevronUp className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
                             disabled={i === arr.length - 1 || isSavingTexts}
-                            onClick={() => handleMoveInstagramPhoto(i, 1)}
-                            className="flex-1 py-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg text-[10px] font-bold inline-flex items-center justify-center transition disabled:opacity-30"
-                            title="Mover después"
+                            onClick={() => handleMoveInstagramPost(i, 1)}
+                            className="p-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg transition disabled:opacity-30"
+                            title="Bajar posición"
                           >
-                            <ChevronRight className="w-3.5 h-3.5" />
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveInstagramPost(postUrl)}
+                            className="p-1 text-surface-400 hover:text-red-600 transition"
+                            title="Quitar URL"
+                          >
+                            <X className="w-4 h-4" />
                           </button>
                         </div>
-
-                        <input
-                          type="url"
-                          placeholder="https://instagram.com/p/..."
-                          value={(siteTextsForm.instagramImageLinks || {})[img] || ''}
-                          onChange={(e) => handleInstagramPhotoLinkChange(img, e.target.value)}
-                          onBlur={() =>
-                            persistSiteTexts(
-                              siteTextsForm,
-                              'Enlace del post de Instagram guardado en vivo.'
-                            )
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              persistSiteTexts(
-                                siteTextsForm,
-                                'Enlace del post de Instagram guardado en vivo.'
-                              );
-                            }
-                          }}
-                          className="w-full px-2 py-1.5 bg-white border border-surface-200 rounded-lg text-[10px] font-mono focus:outline-none focus:border-black"
-                        />
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="p-5 bg-surface-50 border border-dashed border-surface-300 rounded-xl text-center text-[11px] text-surface-500">
                   <Instagram className="w-5 h-5 mx-auto mb-1.5 text-surface-400" />
-                  Aún no hay fotos cargadas. Sube hasta 8 fotos de tus últimos posts de Instagram para mostrarlas en la tienda.
+                  Aún no hay enlaces agregados. Pega hasta 8 URLs de posts o reels de Instagram para mostrarlos en orden en la tienda.
                 </div>
               )}
             </div>
@@ -2330,28 +2345,79 @@ export default function AdminPage() {
                   key={rev.id}
                   className="bg-white p-5 rounded-2xl border border-surface-200 flex flex-col justify-between gap-4"
                 >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <div>
-                        <p className="text-xs font-bold text-black">{rev.author}</p>
-                        <p className="text-[11px] text-surface-500">
-                          {rev.productName} {rev.instagramHandle ? `· ${rev.instagramHandle}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => handleDeleteReview(rev.id)}
-                        className="p-2 text-surface-400 hover:text-red-600 transition"
-                        title="Eliminar opinión"
+                  <div className="flex gap-4">
+                    {rev.photoUrl && (
+                      <a
+                        href={rev.photoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="relative w-20 h-24 rounded-xl overflow-hidden border border-surface-200 flex-shrink-0 bg-surface-100"
+                        title="Abrir foto original"
                       >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={rev.photoUrl}
+                          alt={`Foto de ${rev.author}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </a>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-bold text-black">{rev.author}</p>
+                            {rev.verified && (
+                              <span className="px-2 py-0.5 bg-black text-white text-[9px] font-bold uppercase tracking-wider rounded-full">
+                                Compra verificada
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-surface-500 truncate">
+                            {rev.productName} {rev.instagramHandle ? `· ${rev.instagramHandle}` : ''}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => handleDeleteReview(rev.id)}
+                          className="p-2 text-surface-400 hover:text-red-600 transition flex-shrink-0"
+                          title="Eliminar opinión"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {(rev.sizePurchased || rev.fit) && (
+                        <div className="flex flex-wrap gap-1.5 mb-2 text-[10px]">
+                          {rev.sizePurchased && (
+                            <span className="px-2 py-0.5 bg-surface-100 text-black rounded-full font-semibold">
+                              Talla {rev.sizePurchased}
+                            </span>
+                          )}
+                          {rev.fit && (
+                            <span className="px-2 py-0.5 bg-surface-100 text-surface-700 rounded-full">
+                              Calce:{' '}
+                              {rev.fit === 'small'
+                                ? 'Pequeño'
+                                : rev.fit === 'large'
+                                ? 'Holgado'
+                                : 'Talla exacta'}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <p className="text-xs text-surface-700 italic leading-relaxed">
+                        &ldquo;{rev.comment}&rdquo;
+                      </p>
                     </div>
-                    <p className="text-xs text-surface-700 italic leading-relaxed">
-                      &ldquo;{rev.comment}&rdquo;
-                    </p>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-surface-400 pt-2 border-t border-surface-100">
-                    <span>{'★'.repeat(rev.rating)} ({rev.rating}/5)</span>
+                    <span>
+                      {'★'.repeat(rev.rating)} ({rev.rating}/5)
+                      {typeof rev.helpfulCount === 'number' && rev.helpfulCount > 0
+                        ? ` · ${rev.helpfulCount} útil`
+                        : ''}
+                    </span>
                     <span>{rev.date}</span>
                   </div>
                 </div>

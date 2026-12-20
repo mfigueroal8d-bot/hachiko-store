@@ -100,6 +100,8 @@ export interface Order {
   carrierEvents?: CarrierCheckpoint[];
 }
 
+export type ReviewFit = 'small' | 'true_to_size' | 'large';
+
 export interface Review {
   id: string;
   author: string;
@@ -111,6 +113,10 @@ export interface Review {
   productId?: string;
   verified: boolean;
   photoUrl?: string;
+  sizePurchased?: string;
+  colorPurchased?: string;
+  fit?: ReviewFit;
+  helpfulCount?: number;
 }
 
 export interface Subscriber {

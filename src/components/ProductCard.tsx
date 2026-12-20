@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Product } from '@/types';
 import { formatCLP } from '@/lib/formatters';
 import { useCart } from '@/context/CartContext';
-import { Plus } from 'lucide-react';
+import { Plus, Star } from 'lucide-react';
 
 interface ProductCardProps {
   product: Product;
@@ -107,15 +107,30 @@ export function ProductCard({ product }: ProductCardProps) {
           </h3>
         </div>
 
-        {/* Pricing */}
-        <div className="flex items-baseline gap-2 mt-1">
-          <span className="text-xs sm:text-sm font-medium text-black">
-            {formatCLP(product.price)}
-          </span>
-          {product.originalPrice && product.originalPrice > product.price && (
-            <span className="text-[11px] text-surface-400 line-through font-light">
-              {formatCLP(product.originalPrice)}
+        {/* Pricing & Live Product Rating */}
+        <div className="flex items-center justify-between gap-2 mt-1">
+          <div className="flex items-baseline gap-2">
+            <span className="text-xs sm:text-sm font-medium text-black">
+              {formatCLP(product.price)}
             </span>
+            {product.originalPrice && product.originalPrice > product.price && (
+              <span className="text-[11px] text-surface-400 line-through font-light">
+                {formatCLP(product.originalPrice)}
+              </span>
+            )}
+          </div>
+
+          {product.reviewsCount > 0 && product.rating > 0 && (
+            <button
+              type="button"
+              onClick={() => setQuickViewProduct(product)}
+              className="inline-flex items-center gap-1 text-[11px] text-black hover:opacity-65 transition flex-shrink-0"
+              title={`${product.rating.toFixed(1)} de 5 (${product.reviewsCount} reseñas)`}
+            >
+              <Star className="w-3 h-3 fill-black text-black" strokeWidth={1.5} />
+              <span className="font-medium">{product.rating.toFixed(1)}</span>
+              <span className="text-surface-400 font-light">({product.reviewsCount})</span>
+            </button>
           )}
         </div>
 

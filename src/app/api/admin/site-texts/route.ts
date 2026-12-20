@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
               .map((u) => parseInstagramPostUrl(u)?.canonicalUrl || '')
               .filter(Boolean)
           )
-        ).slice(0, 6)
+        ).slice(0, 8)
       : [];
 
     const sanitized: SiteTexts = {

@@ -1,11 +1,42 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import { useCart } from '@/context/CartContext';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 import { formatCLP, getInstallments } from '@/lib/formatters';
-import { X, Ruler, ShoppingBag } from 'lucide-react';
+import { compressImageForUpload } from '@/lib/client-image';
+import { Review, ReviewFit } from '@/types';
+import {
+  X,
+  Ruler,
+  ShoppingBag,
+  Star,
+  Camera,
+  CheckCircle2,
+  ThumbsUp,
+  PenLine,
+} from 'lucide-react';
+
+interface ProductReviewStats {
+  average: number;
+  total: number;
+  withPhotosCount: number;
+  verifiedCount: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+  fitSummary: {
+    small: number;
+    true_to_size: number;
+    large: number;
+    total: number;
+  };
+}
+
+const FIT_LABELS: Record<ReviewFit, string> = {
+  small: 'Queda pequeño',
+  true_to_size: 'Talla exacta',
+  large: 'Queda holgado',
+};
 
 export function ProductQuickViewModal() {
   const { quickViewProduct, setQuickViewProduct, addItem } = useCart();
@@ -15,15 +46,66 @@ export function ProductQuickViewModal() {
   const [selectedColor, setSelectedColor] = useState<{ name: string; hex: string } | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'desc' | 'cuidados' | 'envios'>('desc');
+  const [activeTab, setActiveTab] = useState<'desc' | 'cuidados' | 'envios' | 'resenas'>('desc');
+
+  // Product Reviews state (Shein-style)
+  const [productReviews, setProductReviews] = useState<Review[]>([]);
+  const [reviewStats, setReviewStats] = useState<ProductReviewStats | null>(null);
+  const [isLoadingReviews, setIsLoadingReviews] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'photos' | 'verified'>('all');
+  const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
+  const [votedIds, setVotedIds] = useState<string[]>([]);
+
+  // Review Form fields
+  const [revAuthor, setRevAuthor] = useState('');
+  const [revInstagram, setRevInstagram] = useState('');
+  const [revRating, setRevRating] = useState(5);
+  const [revFit, setRevFit] = useState<ReviewFit>('true_to_size');
+  const [revSize, setRevSize] = useState('');
+  const [revOrderNumber, setRevOrderNumber] = useState('');
+  const [revComment, setRevComment] = useState('');
+  const [revPhotoUrl, setRevPhotoUrl] = useState('');
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [revFeedback, setRevFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  const fetchProductReviews = useCallback((prodId: string, prodName: string) => {
+    setIsLoadingReviews(true);
+    fetch(
+      `/api/reviews?productId=${encodeURIComponent(prodId)}&productName=${encodeURIComponent(prodName)}`,
+      { cache: 'no-store' }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setProductReviews(Array.isArray(data.reviews) ? data.reviews : []);
+          setReviewStats(data.stats || null);
+        }
+      })
+      .catch(console.error)
+      .finally(() => setIsLoadingReviews(false));
+  }, []);
 
   useEffect(() => {
+    if (!quickViewProduct) return;
     setSelectedImageIndex(0);
     setSelectedSize('');
     setSelectedColor(null);
     setQuantity(1);
     setActiveTab('desc');
-  }, [quickViewProduct?.id]);
+    setReviewFilter('all');
+    setIsReviewFormOpen(false);
+    setRevFeedback(null);
+    setRevSize(quickViewProduct.sizes[0] || '');
+    fetchProductReviews(quickViewProduct.id, quickViewProduct.name);
+    try {
+      const savedVotes = JSON.parse(localStorage.getItem('hachiko_helpful_votes') || '[]');
+      if (Array.isArray(savedVotes)) setVotedIds(savedVotes);
+    } catch {
+      // ignore
+    }
+  }, [quickViewProduct, fetchProductReviews]);
 
   if (!quickViewProduct) return null;
 
@@ -31,11 +113,125 @@ export function ProductQuickViewModal() {
   const currentSize = selectedSize || product.sizes[0] || 'M';
   const currentColor = selectedColor || product.colors[0] || { name: 'Negro', hex: '#111111' };
   const installments = getInstallments(product.price, 3);
+  const liveCount = reviewStats?.total ?? product.reviewsCount ?? 0;
+  const liveRating = reviewStats?.average || product.rating || 0;
 
   const handleAddToCart = () => {
     addItem(product, currentSize, currentColor, quantity);
     setQuickViewProduct(null);
   };
+
+  const handleUploadReviewPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingPhoto(true);
+    setRevFeedback(null);
+    try {
+      const prepared = await compressImageForUpload(file, 1400, 1.8);
+      const fd = new FormData();
+      fd.append('file', prepared);
+      const res = await fetch('/api/reviews/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok && data.url) {
+        setRevPhotoUrl(data.url);
+      } else {
+        setRevFeedback({ text: data.error || 'No se pudo subir la foto.', isError: true });
+      }
+    } catch {
+      setRevFeedback({ text: 'Error de conexión al subir la foto.', isError: true });
+    } finally {
+      setIsUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRevFeedback(null);
+    setIsSubmittingReview(true);
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          author: revAuthor,
+          instagramHandle: revInstagram,
+          productId: product.id,
+          productName: product.name,
+          rating: revRating,
+          fit: revFit,
+          sizePurchased: revSize || currentSize,
+          colorPurchased: currentColor.name,
+          orderNumber: revOrderNumber.trim(),
+          photoUrl: revPhotoUrl || undefined,
+          comment: revComment,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRevFeedback({ text: data.error || 'No se pudo publicar tu reseña.', isError: true });
+        return;
+      }
+
+      setRevAuthor('');
+      setRevInstagram('');
+      setRevRating(5);
+      setRevFit('true_to_size');
+      setRevOrderNumber('');
+      setRevComment('');
+      setRevPhotoUrl('');
+      setRevFeedback({
+        text: data.review?.verified
+          ? '¡Gracias! Tu reseña fue publicada con insignia de Compra Verificada.'
+          : '¡Gracias! Tu reseña ya está publicada en esta prenda.',
+      });
+      fetchProductReviews(product.id, product.name);
+      setTimeout(() => {
+        setIsReviewFormOpen(false);
+        setRevFeedback(null);
+      }, 2000);
+    } catch {
+      setRevFeedback({ text: 'Error de conexión al publicar tu reseña.', isError: true });
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
+  const handleHelpfulVote = async (reviewId: string) => {
+    if (votedIds.includes(reviewId)) return;
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: reviewId }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setProductReviews((prev) =>
+          prev.map((r) =>
+            r.id === reviewId ? { ...r, helpfulCount: data.helpfulCount ?? (r.helpfulCount || 0) + 1 } : r
+          )
+        );
+        const nextVotes = [...votedIds, reviewId];
+        setVotedIds(nextVotes);
+        try {
+          localStorage.setItem('hachiko_helpful_votes', JSON.stringify(nextVotes));
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const filteredReviews = productReviews.filter((r) => {
+    if (reviewFilter === 'photos') return Boolean(r.photoUrl);
+    if (reviewFilter === 'verified') return Boolean(r.verified);
+    return true;
+  });
+
+  const photoReviews = productReviews.filter((r) => Boolean(r.photoUrl));
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
@@ -86,15 +282,24 @@ export function ProductQuickViewModal() {
               )}
             </div>
 
-            {/* Details */}
+            {/* Details & Shein-Style Reviews */}
             <div className="p-5 sm:p-8 flex flex-col justify-between md:overflow-y-auto md:max-h-[85vh]">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-surface-500 mb-2">
-                  {product.categoryLabel || 'Hachiko'}
-                  {product.reviewsCount > 0 && product.rating > 0 && (
-                    <span className="ml-2 text-black">· ★ {product.rating.toFixed(1)} ({product.reviewsCount})</span>
+                <div className="flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.22em] text-surface-500 mb-2">
+                  <span>{product.categoryLabel || 'Hachiko'}</span>
+                  {liveCount > 0 && liveRating > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('resenas')}
+                      className="inline-flex items-center gap-1 text-black hover:underline normal-case tracking-normal text-xs font-medium"
+                    >
+                      <span>·</span>
+                      <Star className="w-3 h-3 fill-black text-black" strokeWidth={1.5} />
+                      <span>{liveRating.toFixed(1)}</span>
+                      <span className="text-surface-500 font-light">({liveCount} reseñas)</span>
+                    </button>
                   )}
-                </p>
+                </div>
 
                 <h2 className="text-2xl sm:text-3xl font-serif font-light text-black mb-2">
                   {product.name}
@@ -110,7 +315,8 @@ export function ProductQuickViewModal() {
                 </div>
 
                 <p className="text-[11px] text-surface-500 pb-5 mb-5 border-b border-surface-200 font-light">
-                  Hasta 3 cuotas sin interés de <strong className="text-black font-medium">{formatCLP(installments.amount)}</strong> vía Mercado Pago.
+                  Hasta 3 cuotas sin interés de{' '}
+                  <strong className="text-black font-medium">{formatCLP(installments.amount)}</strong> vía Mercado Pago.
                 </p>
 
                 {/* Color */}
@@ -198,45 +404,33 @@ export function ProductQuickViewModal() {
                   </button>
                 </div>
 
-                {/* Minimal Tabs */}
+                {/* Tabs including Per-Product Reviews */}
                 <div className="pt-4 border-t border-surface-200">
-                  <div className="flex gap-6 text-[10px] uppercase tracking-[0.2em] mb-3">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('desc')}
-                      className={`pb-1.5 border-b transition ${
-                        activeTab === 'desc'
-                          ? 'text-black border-black font-medium'
-                          : 'text-surface-400 border-transparent'
-                      }`}
-                    >
-                      Descripción
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('cuidados')}
-                      className={`pb-1.5 border-b transition ${
-                        activeTab === 'cuidados'
-                          ? 'text-black border-black font-medium'
-                          : 'text-surface-400 border-transparent'
-                      }`}
-                    >
-                      Cuidados
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('envios')}
-                      className={`pb-1.5 border-b transition ${
-                        activeTab === 'envios'
-                          ? 'text-black border-black font-medium'
-                          : 'text-surface-400 border-transparent'
-                      }`}
-                    >
-                      Envíos y cambios
-                    </button>
+                  <div className="flex flex-wrap gap-4 sm:gap-5 text-[10px] uppercase tracking-[0.18em] mb-4 border-b border-surface-100">
+                    {(
+                      [
+                        ['desc', 'Descripción'],
+                        ['resenas', `Reseñas (${liveCount})`],
+                        ['cuidados', 'Cuidados'],
+                        ['envios', 'Envíos'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setActiveTab(key)}
+                        className={`pb-2 border-b transition ${
+                          activeTab === key
+                            ? 'text-black border-black font-medium'
+                            : 'text-surface-400 border-transparent hover:text-black'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
 
-                  <div className="text-xs text-surface-600 leading-relaxed font-light min-h-[70px]">
+                  <div className="text-xs text-surface-600 leading-relaxed font-light min-h-[80px]">
                     {activeTab === 'desc' && (
                       <div>
                         {product.description && <p className="mb-2">{product.description}</p>}
@@ -249,6 +443,7 @@ export function ProductQuickViewModal() {
                         )}
                       </div>
                     )}
+
                     {activeTab === 'cuidados' && (
                       <ul className="list-disc pl-4 space-y-1">
                         {product.careInstructions.map((c, i) => (
@@ -256,11 +451,464 @@ export function ProductQuickViewModal() {
                         ))}
                       </ul>
                     )}
+
                     {activeTab === 'envios' && (
                       <div className="space-y-1.5">
-                        <p>Envíos a todo Chile continental mediante Blue Express (preparación de 2 a 3 días hábiles).</p>
+                        <p>
+                          Envíos a todo Chile mediante <strong>Blue Express</strong> (puedes pagar el envío al comprar o elegir <strong>Envío por pagar en destino</strong>).
+                        </p>
                         <p>Pago seguro con Mercado Pago.</p>
                         <p>Cambios y devoluciones disponibles según nuestra política oficial.</p>
+                      </div>
+                    )}
+
+                    {/* SHEIN-STYLE PER-PRODUCT REVIEWS TAB */}
+                    {activeTab === 'resenas' && (
+                      <div className="space-y-4">
+                        {/* Rating Summary + Distribution + Fit Meter */}
+                        {reviewStats && reviewStats.total > 0 && (
+                          <div className="bg-ivory border border-surface-200 p-4 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                              <div className="sm:col-span-4 text-center sm:border-r border-surface-200 sm:pr-3">
+                                <p className="text-3xl font-serif font-light text-black leading-none">
+                                  {reviewStats.average.toFixed(1)}
+                                </p>
+                                <div className="flex items-center justify-center gap-0.5 my-1.5">
+                                  {[1, 2, 3, 4, 5].map((n) => (
+                                    <Star
+                                      key={n}
+                                      className={`w-3 h-3 ${
+                                        n <= Math.round(reviewStats.average)
+                                          ? 'fill-black text-black'
+                                          : 'text-surface-300'
+                                      }`}
+                                      strokeWidth={1.5}
+                                    />
+                                  ))}
+                                </div>
+                                <p className="text-[10px] uppercase tracking-[0.16em] text-surface-500">
+                                  {reviewStats.total} {reviewStats.total === 1 ? 'reseña' : 'reseñas'}
+                                </p>
+                              </div>
+
+                              {/* 5★ → 1★ Distribution Bars */}
+                              <div className="sm:col-span-8 space-y-1">
+                                {([5, 4, 3, 2, 1] as const).map((star) => {
+                                  const count = reviewStats.distribution[star] || 0;
+                                  const pct = reviewStats.total
+                                    ? Math.round((count / reviewStats.total) * 100)
+                                    : 0;
+                                  return (
+                                    <div key={star} className="flex items-center gap-2 text-[10px]">
+                                      <span className="w-6 text-black font-medium">{star}★</span>
+                                      <div className="flex-1 h-1.5 bg-surface-200 overflow-hidden">
+                                        <div
+                                          className="h-full bg-black transition-all"
+                                          style={{ width: `${pct}%` }}
+                                        />
+                                      </div>
+                                      <span className="w-7 text-right text-surface-500 font-mono">
+                                        {pct}%
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* Shein-style Calce / Fit Meter */}
+                            {reviewStats.fitSummary.total > 0 && (
+                              <div className="pt-3 border-t border-surface-200 space-y-2">
+                                <p className="text-[10px] uppercase tracking-[0.18em] text-surface-500">
+                                  Calce según clientas
+                                </p>
+                                <div className="grid grid-cols-3 gap-2 text-[10px]">
+                                  {(
+                                    [
+                                      ['small', 'Pequeño'],
+                                      ['true_to_size', 'Talla exacta'],
+                                      ['large', 'Holgado'],
+                                    ] as const
+                                  ).map(([fitKey, label]) => {
+                                    const pct = Math.round(
+                                      (reviewStats.fitSummary[fitKey] / reviewStats.fitSummary.total) * 100
+                                    );
+                                    return (
+                                      <div key={fitKey} className="space-y-1">
+                                        <div className="flex justify-between text-black">
+                                          <span>{label}</span>
+                                          <span className="font-mono">{pct}%</span>
+                                        </div>
+                                        <div className="h-1 bg-surface-200 overflow-hidden">
+                                          <div
+                                            className={`h-full ${
+                                              fitKey === 'true_to_size' ? 'bg-black' : 'bg-surface-500'
+                                            }`}
+                                            style={{ width: `${pct}%` }}
+                                          />
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Customer Photo Strip */}
+                            {photoReviews.length > 0 && (
+                              <div className="pt-3 border-t border-surface-200">
+                                <p className="text-[10px] uppercase tracking-[0.18em] text-surface-500 mb-2">
+                                  Fotos reales ({photoReviews.length})
+                                </p>
+                                <div className="flex gap-2 overflow-x-auto pb-1">
+                                  {photoReviews.slice(0, 8).map((pr) => (
+                                    <button
+                                      key={pr.id}
+                                      type="button"
+                                      onClick={() => setLightboxPhoto(pr.photoUrl || null)}
+                                      className="relative w-14 h-16 flex-shrink-0 border border-surface-200 hover:border-black overflow-hidden bg-white transition"
+                                    >
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={pr.photoUrl}
+                                        alt={`Foto de ${pr.author}`}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Filter Pills & Write Review CTA */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            {(
+                              [
+                                ['all', `Todas (${productReviews.length})`],
+                                ['photos', `Con foto (${photoReviews.length})`],
+                                [
+                                  'verified',
+                                  `Verificadas (${productReviews.filter((r) => r.verified).length})`,
+                                ],
+                              ] as const
+                            ).map(([key, label]) => (
+                              <button
+                                key={key}
+                                type="button"
+                                onClick={() => setReviewFilter(key)}
+                                className={`px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] border transition ${
+                                  reviewFilter === key
+                                    ? 'bg-black text-white border-black'
+                                    : 'bg-white text-surface-600 border-surface-300 hover:border-black'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setIsReviewFormOpen((v) => !v)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-black hover:bg-red-600 text-white text-[10px] uppercase tracking-[0.16em] font-medium transition"
+                          >
+                            <PenLine className="w-3 h-3" strokeWidth={1.5} />
+                            <span>{isReviewFormOpen ? 'Cerrar' : 'Escribir reseña'}</span>
+                          </button>
+                        </div>
+
+                        {/* Inline Per-Product Review Form */}
+                        {isReviewFormOpen && (
+                          <form
+                            onSubmit={handleSubmitReview}
+                            className="bg-ivory border border-surface-200 p-4 space-y-3 animate-fade-in"
+                          >
+                            <p className="text-[10px] uppercase tracking-[0.18em] text-black font-medium">
+                              Tu reseña sobre {product.name}
+                            </p>
+
+                            {/* Stars + Fit */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[10px] uppercase tracking-[0.16em] text-surface-500 mb-1">
+                                  Calificación *
+                                </label>
+                                <div className="flex items-center gap-1">
+                                  {[1, 2, 3, 4, 5].map((s) => (
+                                    <button
+                                      key={s}
+                                      type="button"
+                                      onClick={() => setRevRating(s)}
+                                      className="p-0.5"
+                                    >
+                                      <Star
+                                        className={`w-4 h-4 ${
+                                          s <= revRating
+                                            ? 'fill-black text-black'
+                                            : 'text-surface-300'
+                                        }`}
+                                        strokeWidth={1.5}
+                                      />
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] uppercase tracking-[0.16em] text-surface-500 mb-1">
+                                  ¿Cómo te quedó el calce?
+                                </label>
+                                <div className="grid grid-cols-3 gap-1">
+                                  {(
+                                    [
+                                      ['small', 'Pequeño'],
+                                      ['true_to_size', 'Exacta'],
+                                      ['large', 'Holgado'],
+                                    ] as const
+                                  ).map(([val, lbl]) => (
+                                    <button
+                                      key={val}
+                                      type="button"
+                                      onClick={() => setRevFit(val)}
+                                      className={`py-1 text-[10px] border transition ${
+                                        revFit === val
+                                          ? 'bg-black text-white border-black'
+                                          : 'bg-white text-black border-surface-300'
+                                      }`}
+                                    >
+                                      {lbl}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Name & Size */}
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <input
+                                type="text"
+                                required
+                                placeholder="Tu nombre *"
+                                value={revAuthor}
+                                onChange={(e) => setRevAuthor(e.target.value)}
+                                className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-surface-300 focus:outline-none focus:border-black"
+                              />
+                              <select
+                                value={revSize}
+                                onChange={(e) => setRevSize(e.target.value)}
+                                className="px-2.5 py-2 text-xs bg-white border border-surface-300 focus:outline-none focus:border-black"
+                              >
+                                {product.sizes.map((sz) => (
+                                  <option key={sz} value={sz}>
+                                    Talla {sz}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {/* Optional Order # (for Verified Purchase) + Instagram */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <input
+                                type="text"
+                                placeholder="N° Pedido (opc. ej: HACH-4170)"
+                                value={revOrderNumber}
+                                onChange={(e) => setRevOrderNumber(e.target.value.toUpperCase())}
+                                className="px-3 py-2 text-xs font-mono bg-white border border-surface-300 focus:outline-none focus:border-black"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Instagram (opc. @usuario)"
+                                value={revInstagram}
+                                onChange={(e) => setRevInstagram(e.target.value)}
+                                className="px-3 py-2 text-xs bg-white border border-surface-300 focus:outline-none focus:border-black"
+                              />
+                            </div>
+
+                            {/* Comment */}
+                            <textarea
+                              required
+                              rows={2}
+                              placeholder="Cuéntanos sobre la tela, el calce y cómo te quedó..."
+                              value={revComment}
+                              onChange={(e) => setRevComment(e.target.value)}
+                              className="w-full px-3 py-2 text-xs bg-white border border-surface-300 focus:outline-none focus:border-black resize-none"
+                            />
+
+                            {/* Customer Photo Upload */}
+                            <div className="flex flex-wrap items-center gap-3">
+                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-surface-300 hover:border-black text-[10px] uppercase tracking-[0.14em] text-black cursor-pointer transition">
+                                <Camera className="w-3.5 h-3.5" strokeWidth={1.5} />
+                                <span>
+                                  {isUploadingPhoto
+                                    ? 'Subiendo foto...'
+                                    : revPhotoUrl
+                                    ? 'Cambiar foto'
+                                    : 'Agregar foto real (opcional)'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  className="hidden"
+                                  onChange={handleUploadReviewPhoto}
+                                />
+                              </label>
+                              {revPhotoUrl && (
+                                <div className="relative w-10 h-12 border border-black overflow-hidden">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={revPhotoUrl}
+                                    alt="Vista previa"
+                                    className="w-full h-full object-cover"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setRevPhotoUrl('')}
+                                    className="absolute top-0 right-0 bg-black text-white p-0.5"
+                                  >
+                                    <X className="w-2.5 h-2.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            {revFeedback && (
+                              <p
+                                className={`text-[11px] font-medium ${
+                                  revFeedback.isError ? 'text-red-700' : 'text-black'
+                                }`}
+                              >
+                                {revFeedback.text}
+                              </p>
+                            )}
+
+                            <button
+                              type="submit"
+                              disabled={isSubmittingReview || isUploadingPhoto}
+                              className="w-full py-2.5 bg-black hover:bg-surface-800 text-white text-[10px] uppercase tracking-[0.2em] font-medium transition disabled:opacity-50"
+                            >
+                              {isSubmittingReview ? 'Publicando...' : 'Publicar reseña'}
+                            </button>
+                          </form>
+                        )}
+
+                        {/* Reviews List */}
+                        {isLoadingReviews ? (
+                          <div className="py-6 text-center text-[11px] text-surface-400">
+                            Cargando reseñas...
+                          </div>
+                        ) : filteredReviews.length === 0 ? (
+                          <div className="py-6 px-4 text-center bg-ivory/60 border border-surface-200 text-[11px] text-surface-500">
+                            {productReviews.length === 0
+                              ? 'Sé la primera en calificar esta prenda y contar cómo te quedó el calce.'
+                              : 'No hay reseñas con este filtro todavía.'}
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            {filteredReviews.map((rev) => {
+                              const alreadyVoted = votedIds.includes(rev.id);
+                              return (
+                                <article
+                                  key={rev.id}
+                                  className="border border-surface-200 bg-white p-3.5 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <div className="flex items-center gap-0.5">
+                                        {[1, 2, 3, 4, 5].map((n) => (
+                                          <Star
+                                            key={n}
+                                            className={`w-3 h-3 ${
+                                              n <= rev.rating
+                                                ? 'fill-black text-black'
+                                                : 'text-surface-200'
+                                            }`}
+                                            strokeWidth={1.5}
+                                          />
+                                        ))}
+                                      </div>
+                                      <span className="font-medium text-black text-xs">
+                                        {rev.author}
+                                      </span>
+                                      {rev.verified && (
+                                        <span className="inline-flex items-center gap-0.5 text-[9px] uppercase tracking-[0.14em] bg-black text-white px-1.5 py-0.5 font-medium">
+                                          <CheckCircle2 className="w-2.5 h-2.5 text-red-400" />
+                                          <span>Verificada</span>
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="text-[10px] text-surface-400">{rev.date}</span>
+                                  </div>
+
+                                  {(rev.sizePurchased || rev.fit) && (
+                                    <div className="flex flex-wrap gap-1.5 text-[10px] text-surface-500">
+                                      {rev.sizePurchased && (
+                                        <span className="px-2 py-0.5 bg-surface-50 border border-surface-200 text-black">
+                                          Talla: {rev.sizePurchased}
+                                        </span>
+                                      )}
+                                      {rev.fit && (
+                                        <span className="px-2 py-0.5 bg-surface-50 border border-surface-200 text-black">
+                                          Calce: {FIT_LABELS[rev.fit]}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  <p className="text-xs text-surface-700 leading-relaxed">
+                                    {rev.comment}
+                                  </p>
+
+                                  {rev.photoUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setLightboxPhoto(rev.photoUrl || null)}
+                                      className="relative w-16 h-20 border border-surface-200 hover:border-black overflow-hidden block transition"
+                                    >
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={rev.photoUrl}
+                                        alt={`Foto de ${rev.author}`}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </button>
+                                  )}
+
+                                  <div className="flex items-center justify-between pt-1">
+                                    {rev.instagramHandle ? (
+                                      <a
+                                        href={`https://www.instagram.com/${rev.instagramHandle.replace(/^@/, '')}/`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[10px] text-surface-400 hover:text-black transition"
+                                      >
+                                        {rev.instagramHandle}
+                                      </a>
+                                    ) : (
+                                      <span />
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      disabled={alreadyVoted}
+                                      onClick={() => handleHelpfulVote(rev.id)}
+                                      className={`inline-flex items-center gap-1 text-[10px] transition ${
+                                        alreadyVoted
+                                          ? 'text-black font-medium'
+                                          : 'text-surface-400 hover:text-black'
+                                      }`}
+                                    >
+                                      <ThumbsUp className="w-3 h-3" strokeWidth={1.5} />
+                                      <span>Útil ({rev.helpfulCount || 0})</span>
+                                    </button>
+                                  </div>
+                                </article>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -270,6 +918,30 @@ export function ProductQuickViewModal() {
           </div>
         </div>
       </div>
+
+      {/* Customer Photo Lightbox */}
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxPhoto(null)}
+            className="absolute top-5 right-5 p-2 bg-white text-black"
+            aria-label="Cerrar foto"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightboxPhoto}
+            alt="Foto de clienta Hachiko"
+            className="max-h-[85vh] max-w-[90vw] object-contain border border-white/20"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
 
       {/* Minimal Size Guide Modal */}
       {isSizeGuideOpen && (

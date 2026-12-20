@@ -1,23 +1,21 @@
 'use client';
 
 import React from 'react';
-import { Instagram, ArrowUpRight } from 'lucide-react';
+import { Instagram, ArrowUpRight, Play } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
+import { parseInstagramPostUrl, ParsedInstagramPost } from '@/lib/instagram';
 
 export function InstagramSection() {
   const t = useSiteTexts();
   const handle = t.instagramHandle || '@tiendahachiko.cl';
   const profileUrl = t.instagramUrl || 'https://www.instagram.com/tiendahachiko.cl/';
-  const images = Array.isArray(t.instagramImages)
-    ? t.instagramImages
-        .map((u) => (typeof u === 'string' ? u.trim() : ''))
-        .filter(Boolean)
+
+  const parsedPosts: ParsedInstagramPost[] = Array.isArray(t.instagramPosts)
+    ? t.instagramPosts
+        .map((u) => parseInstagramPostUrl(u))
+        .filter((p): p is ParsedInstagramPost => Boolean(p))
         .slice(0, 8)
     : [];
-  const links =
-    t.instagramImageLinks && typeof t.instagramImageLinks === 'object'
-      ? t.instagramImageLinks
-      : {};
 
   return (
     <section
@@ -50,40 +48,44 @@ export function InstagramSection() {
           </a>
         </div>
 
-        {/* Editorial 8-Post Instagram Grid (2x4 mobile, 4x2 desktop) — exact order, strict aspect-square, zero overflow */}
-        {images.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 w-full min-w-0">
-            {images.map((imgUrl, idx) => {
-              const targetHref = links[imgUrl] || profileUrl;
-              return (
+        {/* Ordered Grid of up to 8 Instagram Post / Reel URLs — strictly clipped, zero overflow */}
+        {parsedPosts.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full min-w-0">
+            {parsedPosts.map((post, idx) => (
+              <div
+                key={post.canonicalUrl}
+                className="bg-white border border-surface-200 flex flex-col overflow-hidden min-w-0 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+              >
+                <div className="relative w-full h-[380px] sm:h-[360px] bg-white overflow-hidden">
+                  <iframe
+                    src={post.embedUrl}
+                    title={`Publicación ${idx + 1} de ${handle}`}
+                    loading="lazy"
+                    scrolling="no"
+                    allow="encrypted-media"
+                    className="w-full h-full border-0 overflow-hidden block"
+                  />
+                </div>
                 <a
-                  key={`${imgUrl}-${idx}`}
-                  href={targetHref}
+                  href={post.canonicalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Ver publicación ${idx + 1} de ${handle} en Instagram`}
-                  className="group relative w-full aspect-square bg-white border border-surface-200 overflow-hidden block min-w-0"
+                  className="px-3.5 py-2.5 border-t border-surface-200 bg-white hover:bg-black hover:text-white text-black text-[10px] uppercase tracking-[0.18em] font-medium transition flex items-center justify-between gap-2"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={imgUrl}
-                    alt={`${handle} — Publicación ${idx + 1}`}
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 block"
-                  />
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-300 flex flex-col items-center justify-center gap-1.5 px-3 text-center">
-                    <Instagram
-                      className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                      strokeWidth={1.5}
-                    />
-                    <span className="text-[9px] uppercase tracking-[0.22em] text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 font-medium">
-                      Ver post
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    {post.type === 'reel' ? (
+                      <Play className="w-3 h-3 flex-shrink-0" strokeWidth={1.75} />
+                    ) : (
+                      <Instagram className="w-3 h-3 flex-shrink-0" strokeWidth={1.5} />
+                    )}
+                    <span className="truncate">
+                      {post.type === 'reel' ? 'Ver Reel' : 'Ver en Instagram'}
                     </span>
-                  </div>
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={1.5} />
                 </a>
-              );
-            })}
+              </div>
+            ))}
           </div>
         ) : (
           <a
