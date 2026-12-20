@@ -50,6 +50,7 @@ const FALLBACK_TEXTS: SiteTexts = {
   instagramHandle: '@tiendahachiko.cl',
   instagramUrl: 'https://www.instagram.com/tiendahachiko.cl/',
   instagramImages: [],
+  instagramImageLinks: {},
   instagramPosts: [],
 };
 

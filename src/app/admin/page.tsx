@@ -5,7 +5,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Order, Product, SiteTexts, Review } from '@/types';
 import { formatCLP } from '@/lib/formatters';
-import { parseInstagramPostUrl } from '@/lib/instagram';
 import { useSiteTexts, useRefreshSiteTexts } from '@/context/SiteTextsContext';
 import {
   ArrowLeft,
@@ -32,6 +31,8 @@ import {
   ArrowRight,
   FileDown,
   Instagram,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 interface CategoryItem {
@@ -57,8 +58,6 @@ export default function AdminPage() {
   const defaultSiteTexts = useSiteTexts();
   const refreshGlobalSiteTexts = useRefreshSiteTexts();
   const [siteTextsForm, setSiteTextsForm] = useState<SiteTexts>(defaultSiteTexts);
-  const [newInstagramPostUrl, setNewInstagramPostUrl] = useState('');
-  const [instagramPostError, setInstagramPostError] = useState<string | null>(null);
   const [isSavingTexts, setIsSavingTexts] = useState(false);
   const [textsFeedback, setTextsFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus>({
@@ -370,48 +369,37 @@ export default function AdminPage() {
     );
   };
 
-  const handleAddInstagramPost = async () => {
-    setInstagramPostError(null);
-    const parsed = parseInstagramPostUrl(newInstagramPostUrl);
-    if (!parsed) {
-      setInstagramPostError(
-        'Enlace inválido. Pega una URL de publicación o reel de Instagram (ej: https://www.instagram.com/p/... o https://www.instagram.com/reel/...).'
-      );
-      return;
-    }
-
-    const current = siteTextsForm.instagramPosts || [];
-    if (current.includes(parsed.canonicalUrl)) {
-      setInstagramPostError('Esta publicación ya está conectada.');
-      return;
-    }
-    if (current.length >= 6) {
-      setInstagramPostError('Máximo 6 publicaciones conectadas. Quita una para agregar otra.');
-      return;
-    }
-
-    const nextTexts: SiteTexts = {
-      ...siteTextsForm,
-      instagramPosts: [...current, parsed.canonicalUrl],
-    };
+  const handleMoveInstagramPhoto = async (index: number, direction: -1 | 1) => {
+    const list = [...(siteTextsForm.instagramImages || [])];
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+    [list[index], list[targetIdx]] = [list[targetIdx], list[index]];
+    const nextTexts: SiteTexts = { ...siteTextsForm, instagramImages: list };
     setSiteTextsForm(nextTexts);
-    setNewInstagramPostUrl('');
-    await persistSiteTexts(nextTexts, 'Publicación de Instagram conectada y publicada en vivo.');
+    await persistSiteTexts(nextTexts, 'Orden de los posts de Instagram actualizado en vivo.');
   };
 
-  const handleRemoveInstagramPost = async (postUrl: string) => {
-    const nextTexts: SiteTexts = {
-      ...siteTextsForm,
-      instagramPosts: (siteTextsForm.instagramPosts || []).filter((u) => u !== postUrl),
-    };
-    setSiteTextsForm(nextTexts);
-    await persistSiteTexts(nextTexts, 'Publicación de Instagram quitada y actualizada en vivo.');
+  const handleInstagramPhotoLinkChange = (imgUrl: string, linkValue: string) => {
+    setSiteTextsForm((prev) => ({
+      ...prev,
+      instagramImageLinks: {
+        ...(prev.instagramImageLinks || {}),
+        [imgUrl]: linkValue,
+      },
+    }));
   };
 
   const handleRemoveInstagramPhoto = async (index: number) => {
+    const current = siteTextsForm.instagramImages || [];
+    const removedUrl = current[index];
+    const nextImages = current.filter((_, idx) => idx !== index);
+    const nextLinks = { ...(siteTextsForm.instagramImageLinks || {}) };
+    if (removedUrl) delete nextLinks[removedUrl];
+
     const nextTexts: SiteTexts = {
       ...siteTextsForm,
-      instagramImages: (siteTextsForm.instagramImages || []).filter((_, idx) => idx !== index),
+      instagramImages: nextImages,
+      instagramImageLinks: nextLinks,
     };
     setSiteTextsForm(nextTexts);
     await persistSiteTexts(nextTexts, 'Foto de galería Instagram quitada y actualizada en vivo.');
@@ -2194,124 +2182,107 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Opción A: Conectar Posts o Reels reales de Instagram por enlace */}
+            {/* Galería Editorial: Últimos 8 Posts de Instagram en orden */}
             <div className="pt-3 border-t border-surface-100 space-y-3">
-              <div>
-                <label className="block font-bold text-black uppercase tracking-wider">
-                  Conectar Posts o Reels directos de Instagram ({(siteTextsForm.instagramPosts || []).length}/6)
-                </label>
-                <p className="text-[11px] text-surface-500 mt-0.5">
-                  Copia el enlace de cualquier publicación o Reel de @tiendahachiko.cl y pégalo aquí. Se mostrará incrustado en vivo en la sección de Instagram de la tienda.
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label className="block font-bold text-black uppercase tracking-wider">
+                    Galería Instagram — Últimos 8 Posts en orden ({(siteTextsForm.instagramImages || []).length}/8)
+                  </label>
+                  <p className="text-[11px] text-surface-500 mt-0.5">
+                    Sube las fotos de tus últimos 8 posts. Se muestran en una grilla exacta de 4×2 (2×4 en celular) sin desbordes. Usa las flechas para cambiar el orden y opcionalmente pega el enlace directo de cada post.
+                  </p>
+                </div>
+
+                {(siteTextsForm.instagramImages || []).length < 8 && (
+                  <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-red-600 transition inline-flex items-center gap-1.5 flex-shrink-0">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {isUploadingSiteAsset === 'instagramImages'
+                        ? 'Subiendo y publicando...'
+                        : 'Subir fotos (máx. 8)'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => handleUploadSiteImage('instagramImages', e)}
+                    />
+                  </label>
+                )}
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="url"
-                  placeholder="https://www.instagram.com/p/... o https://www.instagram.com/reel/..."
-                  value={newInstagramPostUrl}
-                  onChange={(e) => {
-                    setInstagramPostError(null);
-                    setNewInstagramPostUrl(e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddInstagramPost();
-                    }
-                  }}
-                  className="flex-1 px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
-                />
-                <button
-                  type="button"
-                  disabled={isSavingTexts || !newInstagramPostUrl.trim()}
-                  onClick={handleAddInstagramPost}
-                  className="px-5 py-2.5 bg-black hover:bg-red-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap"
-                >
-                  <Instagram className="w-3.5 h-3.5" />
-                  <span>+ Conectar Post</span>
-                </button>
-              </div>
-
-              {instagramPostError && (
-                <p className="text-[11px] text-red-600 font-semibold">{instagramPostError}</p>
-              )}
-
-              {(siteTextsForm.instagramPosts || []).length > 0 && (
-                <div className="space-y-2 pt-1">
-                  {(siteTextsForm.instagramPosts || []).map((postUrl) => {
-                    const parsed = parseInstagramPostUrl(postUrl);
-                    return (
-                      <div
-                        key={postUrl}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-surface-50 border border-surface-200 rounded-xl"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="px-2 py-0.5 bg-black text-white text-[9px] font-bold uppercase tracking-wider rounded-full flex-shrink-0">
-                            {parsed?.type === 'reel' ? 'REEL' : 'POST'}
-                          </span>
-                          <a
-                            href={postUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[11px] font-mono text-black hover:underline truncate inline-flex items-center gap-1"
-                          >
-                            <span className="truncate">{postUrl}</span>
-                            <ExternalLink className="w-3 h-3 flex-shrink-0 text-surface-400" />
-                          </a>
-                        </div>
+              {(siteTextsForm.instagramImages || []).length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                  {(siteTextsForm.instagramImages || []).slice(0, 8).map((img, i, arr) => (
+                    <div
+                      key={`${img}-${i}`}
+                      className="bg-surface-50 border border-surface-200 rounded-xl overflow-hidden flex flex-col min-w-0"
+                    >
+                      <div className="relative w-full aspect-square bg-surface-100 overflow-hidden">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={img}
+                          alt={`Post Instagram #${i + 1}`}
+                          className="absolute inset-0 w-full h-full object-cover object-center"
+                        />
+                        <span className="absolute top-1.5 left-1.5 bg-black/85 text-white text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
+                          #{i + 1}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => handleRemoveInstagramPost(postUrl)}
-                          className="p-1 text-surface-400 hover:text-red-600 transition flex-shrink-0"
-                          title="Desconectar publicación"
+                          onClick={() => handleRemoveInstagramPhoto(i)}
+                          className="absolute top-1.5 right-1.5 p-1 bg-black/80 hover:bg-red-600 text-white rounded-full transition"
+                          title="Quitar foto"
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-3 h-3" />
                         </button>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
 
-            {/* Opción B: Subir fotos reales a la galería de Instagram */}
-            <div className="pt-3 border-t border-surface-100 space-y-2.5">
-              <div>
-                <label className="block font-bold text-black uppercase tracking-wider">
-                  O subir fotos directas a la galería de Instagram ({(siteTextsForm.instagramImages || []).length}/8)
-                </label>
-                <p className="text-[11px] text-surface-500 mt-0.5">
-                  Las fotos se publican automáticamente en la grilla editorial de Instagram y llevan directo a {siteTextsForm.instagramHandle || '@tiendahachiko.cl'}.
-                </p>
-              </div>
-              <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{isUploadingSiteAsset === 'instagramImages' ? 'Subiendo y publicando...' : 'Subir fotos de Instagram'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="hidden"
-                  onChange={(e) => handleUploadSiteImage('instagramImages', e)}
-                />
-              </label>
-              {(siteTextsForm.instagramImages || []).length > 0 && (
-                <div className="flex flex-wrap gap-3 pt-2">
-                  {(siteTextsForm.instagramImages || []).map((img, i) => (
-                    <div key={`${img}-${i}`} className="relative w-20 h-20 bg-surface-100 overflow-hidden border border-surface-200 rounded-lg shadow-sm">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={img} alt={`Instagram ${i + 1}`} className="w-full h-full object-cover object-center" />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveInstagramPhoto(i)}
-                        className="absolute top-1 right-1 p-0.5 bg-black/80 hover:bg-red-600 text-white rounded-full transition"
-                        title="Quitar foto"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
+                      <div className="p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <button
+                            type="button"
+                            disabled={i === 0 || isSavingTexts}
+                            onClick={() => handleMoveInstagramPhoto(i, -1)}
+                            className="flex-1 py-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg text-[10px] font-bold inline-flex items-center justify-center transition disabled:opacity-30"
+                            title="Mover antes"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={i === arr.length - 1 || isSavingTexts}
+                            onClick={() => handleMoveInstagramPhoto(i, 1)}
+                            className="flex-1 py-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg text-[10px] font-bold inline-flex items-center justify-center transition disabled:opacity-30"
+                            title="Mover después"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <input
+                          type="url"
+                          placeholder="Link post IG (opcional)"
+                          value={(siteTextsForm.instagramImageLinks || {})[img] || ''}
+                          onChange={(e) => handleInstagramPhotoLinkChange(img, e.target.value)}
+                          onBlur={() =>
+                            persistSiteTexts(
+                              siteTextsForm,
+                              'Enlaces de galería Instagram guardados en vivo.'
+                            )
+                          }
+                          className="w-full px-2 py-1 bg-white border border-surface-200 rounded-lg text-[10px] font-mono focus:outline-none focus:border-black"
+                        />
+                      </div>
                     </div>
                   ))}
+                </div>
+              ) : (
+                <div className="p-5 bg-surface-50 border border-dashed border-surface-300 rounded-xl text-center text-[11px] text-surface-500">
+                  <Instagram className="w-5 h-5 mx-auto mb-1.5 text-surface-400" />
+                  Aún no hay fotos cargadas. Sube hasta 8 fotos de tus últimos posts de Instagram para mostrarlas en la tienda.
                 </div>
               )}
             </div>

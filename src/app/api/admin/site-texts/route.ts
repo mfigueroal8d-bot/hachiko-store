@@ -58,6 +58,18 @@ export async function POST(req: NextRequest) {
       ? raw.instagramImages.map((u) => sanitizeUrl(u, 600)).filter(Boolean).slice(0, 8)
       : [];
 
+    const cleanInstagramImageLinks: Record<string, string> = {};
+    if (raw.instagramImageLinks && typeof raw.instagramImageLinks === 'object') {
+      for (const imgUrl of cleanInstagramImages) {
+        const rawLink = (raw.instagramImageLinks as Record<string, unknown>)[imgUrl];
+        if (typeof rawLink === 'string' && rawLink.trim()) {
+          const parsedPost = parseInstagramPostUrl(rawLink);
+          const safeLink = parsedPost?.canonicalUrl || sanitizeUrl(rawLink, 400);
+          if (safeLink) cleanInstagramImageLinks[imgUrl] = safeLink;
+        }
+      }
+    }
+
     const cleanInstagramPosts = Array.isArray(raw.instagramPosts)
       ? Array.from(
           new Set(
@@ -112,6 +124,7 @@ export async function POST(req: NextRequest) {
       instagramHandle: cleanInstagramHandle,
       instagramUrl: cleanInstagram,
       instagramImages: cleanInstagramImages,
+      instagramImageLinks: cleanInstagramImageLinks,
       instagramPosts: cleanInstagramPosts,
     };
 
