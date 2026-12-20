@@ -50,6 +50,7 @@ export const DEFAULT_SITE_TEXTS: SiteTexts = {
   instagramHandle: '@tiendahachiko.cl',
   instagramUrl: 'https://www.instagram.com/tiendahachiko.cl/',
   instagramImages: [],
+  instagramPosts: [],
 };
 
 const SITE_TEXTS_KEY = 'main_v2';

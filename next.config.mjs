@@ -18,6 +18,14 @@ const nextConfig = {
         protocol: 'https',
         hostname: '**.supabase.co',
       },
+      {
+        protocol: 'https',
+        hostname: '**.cdninstagram.com',
+      },
+      {
+        protocol: 'https',
+        hostname: '**.fbcdn.net',
+      },
     ],
   },
   async headers() {
@@ -62,6 +70,7 @@ const nextConfig = {
               "img-src 'self' data: blob: https:",
               "font-src 'self' data:",
               "connect-src 'self' https://*.supabase.co https://api.mercadopago.com",
+              "frame-src 'self' https://www.instagram.com https://instagram.com",
               "frame-ancestors 'self'",
               "base-uri 'self'",
               "form-action 'self' https://*.mercadopago.cl https://*.mercadopago.com",

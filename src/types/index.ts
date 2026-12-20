@@ -152,4 +152,5 @@ export interface SiteTexts {
   instagramHandle: string;
   instagramUrl: string;
   instagramImages: string[];
+  instagramPosts?: string[];
 }

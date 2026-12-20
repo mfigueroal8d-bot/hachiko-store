@@ -1,11 +1,17 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 
 export function HeroBanner() {
   const t = useSiteTexts();
+  const heroSrc = (t.heroImageUrl || '').trim();
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [heroSrc]);
 
   const scrollToCatalog = (filter: string) => {
     window.dispatchEvent(
@@ -17,19 +23,21 @@ export function HeroBanner() {
     }
   };
 
-  const hasCustomImage = Boolean(t.heroImageUrl && t.heroImageUrl.trim());
+  const hasCustomImage = Boolean(heroSrc && !imgFailed);
 
   return (
     <section className="relative w-full max-w-full bg-[#0F0F0F] text-white overflow-hidden">
       {/* Background: Either owner's uploaded campaign photo OR pure minimalist architectural canvas */}
       {hasCustomImage ? (
         <div className="absolute inset-0 z-0">
-          <Image
-            src={t.heroImageUrl}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={heroSrc}
             alt="HACHIKO — By Daniela Durán"
-            fill
-            priority
-            className="object-cover object-center brightness-[0.72]"
+            loading="eager"
+            decoding="async"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover object-center brightness-[0.72]"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/15" />
         </div>
@@ -70,7 +78,6 @@ export function HeroBanner() {
             {t.heroSubtitle}
           </p>
 
-          {/* Clean architectural rectangular CTAs inspired by Kadenkas & Imana */}
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
             <button
               type="button"

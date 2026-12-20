@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
@@ -12,7 +12,14 @@ interface BrandStoryProps {
 
 export function BrandStory({ compact = true }: BrandStoryProps) {
   const t = useSiteTexts();
-  const hasStoryImage = Boolean(t.storyImageUrl && t.storyImageUrl.trim());
+  const storySrc = (t.storyImageUrl || '').trim();
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [storySrc]);
+
+  const hasStoryImage = Boolean(storySrc && !imgFailed);
 
   return (
     <section
@@ -21,16 +28,19 @@ export function BrandStory({ compact = true }: BrandStoryProps) {
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
-          {/* Left: Editorial Founder Portrait OR Minimalist Stationery Monogram Card (Zero stock photos) */}
+          {/* Left: Editorial Founder Portrait OR Minimalist Stationery Monogram Card */}
           <div className="lg:col-span-5 w-full max-w-sm mx-auto lg:max-w-none">
             {hasStoryImage ? (
               <figure className="bg-white p-3 border border-surface-200 shadow-sm">
-                <div className="relative aspect-[4/5] w-full overflow-hidden bg-surface-100">
-                  <Image
-                    src={t.storyImageUrl}
+                <div className="relative aspect-[4/5] min-h-[340px] w-full overflow-hidden bg-surface-100">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={storySrc}
                     alt={t.storyPhotoCaption || 'Daniela Durán — HACHIKO'}
-                    fill
-                    className="object-cover object-center"
+                    loading="eager"
+                    decoding="async"
+                    onError={() => setImgFailed(true)}
+                    className="w-full h-full object-cover object-center block"
                   />
                 </div>
                 {t.storyPhotoCaption && (
@@ -72,7 +82,7 @@ export function BrandStory({ compact = true }: BrandStoryProps) {
             )}
           </div>
 
-          {/* Right: Editorial Founder's Note Letter (Inspired by Founder's Note / About Me / SLO) */}
+          {/* Right: Editorial Founder's Note Letter */}
           <div className="lg:col-span-7">
             <div className="bg-white border border-surface-200/90 p-6 sm:p-10 lg:p-14 space-y-6">
               <div>

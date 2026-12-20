@@ -3,6 +3,7 @@ import { getSiteTexts, saveSiteTexts, resetSiteTexts, DEFAULT_SITE_TEXTS } from 
 import { isAdminRequest } from '@/lib/security/auth';
 import { rateLimit } from '@/lib/security/rateLimit';
 import { sanitizeString, sanitizeUrl } from '@/lib/security/sanitize';
+import { parseInstagramPostUrl } from '@/lib/instagram';
 import { SiteTexts } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -57,6 +58,16 @@ export async function POST(req: NextRequest) {
       ? raw.instagramImages.map((u) => sanitizeUrl(u, 600)).filter(Boolean).slice(0, 8)
       : [];
 
+    const cleanInstagramPosts = Array.isArray(raw.instagramPosts)
+      ? Array.from(
+          new Set(
+            raw.instagramPosts
+              .map((u) => parseInstagramPostUrl(u)?.canonicalUrl || '')
+              .filter(Boolean)
+          )
+        ).slice(0, 6)
+      : [];
+
     const sanitized: SiteTexts = {
       announcements:
         cleanAnnouncements.length > 0 ? cleanAnnouncements : DEFAULT_SITE_TEXTS.announcements,
@@ -101,6 +112,7 @@ export async function POST(req: NextRequest) {
       instagramHandle: cleanInstagramHandle,
       instagramUrl: cleanInstagram,
       instagramImages: cleanInstagramImages,
+      instagramPosts: cleanInstagramPosts,
     };
 
     const saved = await saveSiteTexts(sanitized);

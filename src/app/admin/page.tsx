@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Order, Product, SiteTexts, Review } from '@/types';
 import { formatCLP } from '@/lib/formatters';
+import { parseInstagramPostUrl } from '@/lib/instagram';
 import { useSiteTexts, useRefreshSiteTexts } from '@/context/SiteTextsContext';
 import {
   ArrowLeft,
@@ -30,6 +31,7 @@ import {
   Mail,
   ArrowRight,
   FileDown,
+  Instagram,
 } from 'lucide-react';
 
 interface CategoryItem {
@@ -55,6 +57,8 @@ export default function AdminPage() {
   const defaultSiteTexts = useSiteTexts();
   const refreshGlobalSiteTexts = useRefreshSiteTexts();
   const [siteTextsForm, setSiteTextsForm] = useState<SiteTexts>(defaultSiteTexts);
+  const [newInstagramPostUrl, setNewInstagramPostUrl] = useState('');
+  const [instagramPostError, setInstagramPostError] = useState<string | null>(null);
   const [isSavingTexts, setIsSavingTexts] = useState(false);
   const [textsFeedback, setTextsFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus>({
@@ -223,39 +227,194 @@ export default function AdminPage() {
     }
   };
 
+  // Compress oversized smartphone photos smoothly on client canvas before upload
+  const optimizeImageFile = async (file: File): Promise<File> => {
+    if (
+      file.type === 'image/gif' ||
+      (file.size <= 2.2 * 1024 * 1024 &&
+        ['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    ) {
+      return file;
+    }
+
+    try {
+      const bitmapUrl = URL.createObjectURL(file);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new window.Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('No se pudo leer la imagen'));
+        el.src = bitmapUrl;
+      });
+      URL.revokeObjectURL(bitmapUrl);
+
+      const maxDim = 2000;
+      let width = img.naturalWidth || img.width;
+      let height = img.naturalHeight || img.height;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, width, height);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', 0.88)
+      );
+      if (!blob) return file;
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'imagen';
+      return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+    } catch {
+      return file;
+    }
+  };
+
+  const persistSiteTexts = async (nextTexts: SiteTexts, successMessage: string) => {
+    setIsSavingTexts(true);
+    try {
+      const res = await fetch('/api/admin/site-texts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texts: nextTexts }),
+      });
+      const data = await res.json();
+      if (res.ok && data.texts) {
+        setSiteTextsForm(data.texts);
+        refreshGlobalSiteTexts();
+        setTextsFeedback({ text: successMessage });
+        setTimeout(() => setTextsFeedback(null), 5000);
+        return true;
+      }
+      setTextsFeedback({ text: data.error || 'Error al guardar cambios en la tienda.', isError: true });
+      return false;
+    } catch {
+      setTextsFeedback({ text: 'Error de conexión al guardar en la tienda.', isError: true });
+      return false;
+    } finally {
+      setIsSavingTexts(false);
+    }
+  };
+
   const handleUploadSiteImage = async (
     targetField: 'heroImageUrl' | 'storyImageUrl' | 'instagramImages',
-    files: FileList | null
+    e: React.ChangeEvent<HTMLInputElement>
   ) => {
+    const files = e.target.files;
     if (!files || files.length === 0) return;
     setIsUploadingSiteAsset(targetField);
+    setTextsFeedback(null);
     try {
       const uploaded: string[] = [];
+      const errors: string[] = [];
+
       for (let i = 0; i < files.length; i++) {
+        const preparedFile = await optimizeImageFile(files[i]);
         const formData = new FormData();
-        formData.append('file', files[i]);
+        formData.append('file', preparedFile);
         const res = await fetch('/api/admin/upload', { method: 'POST', body: formData });
         const data = await res.json();
-        if (data.url) uploaded.push(data.url);
-      }
-      if (uploaded.length > 0) {
-        if (targetField === 'instagramImages') {
-          setSiteTextsForm((prev) => ({
-            ...prev,
-            instagramImages: [...(prev.instagramImages || []), ...uploaded].slice(0, 8),
-          }));
+        if (res.ok && data.url) {
+          uploaded.push(data.url);
         } else {
-          setSiteTextsForm((prev) => ({
-            ...prev,
-            [targetField]: uploaded[0],
-          }));
+          errors.push(data.error || `Error al subir "${files[i].name}"`);
         }
       }
+
+      if (errors.length > 0 && uploaded.length === 0) {
+        setTextsFeedback({ text: errors[0], isError: true });
+        return;
+      }
+
+      if (uploaded.length > 0) {
+        const nextTexts: SiteTexts =
+          targetField === 'instagramImages'
+            ? {
+                ...siteTextsForm,
+                instagramImages: [...(siteTextsForm.instagramImages || []), ...uploaded].slice(0, 8),
+              }
+            : {
+                ...siteTextsForm,
+                [targetField]: uploaded[0],
+              };
+
+        setSiteTextsForm(nextTexts);
+        const label =
+          targetField === 'heroImageUrl'
+            ? 'Foto de portada subida y publicada en vivo en la tienda.'
+            : targetField === 'storyImageUrl'
+            ? 'Foto de la fundadora subida y publicada en vivo en la tienda.'
+            : `${uploaded.length} foto${uploaded.length !== 1 ? 's' : ''} de Instagram subida${uploaded.length !== 1 ? 's' : ''} y publicada${uploaded.length !== 1 ? 's' : ''} en vivo.`;
+        await persistSiteTexts(nextTexts, label);
+      }
     } catch {
-      alert('Error al subir imagen');
+      setTextsFeedback({ text: 'Error de conexión al subir la imagen.', isError: true });
     } finally {
       setIsUploadingSiteAsset(null);
+      e.target.value = '';
     }
+  };
+
+  const handleRemoveSiteImage = async (targetField: 'heroImageUrl' | 'storyImageUrl') => {
+    const nextTexts: SiteTexts = { ...siteTextsForm, [targetField]: '' };
+    setSiteTextsForm(nextTexts);
+    await persistSiteTexts(
+      nextTexts,
+      targetField === 'heroImageUrl'
+        ? 'Foto de portada quitada y actualizada en vivo.'
+        : 'Foto de la fundadora quitada y actualizada en vivo.'
+    );
+  };
+
+  const handleAddInstagramPost = async () => {
+    setInstagramPostError(null);
+    const parsed = parseInstagramPostUrl(newInstagramPostUrl);
+    if (!parsed) {
+      setInstagramPostError(
+        'Enlace inválido. Pega una URL de publicación o reel de Instagram (ej: https://www.instagram.com/p/... o https://www.instagram.com/reel/...).'
+      );
+      return;
+    }
+
+    const current = siteTextsForm.instagramPosts || [];
+    if (current.includes(parsed.canonicalUrl)) {
+      setInstagramPostError('Esta publicación ya está conectada.');
+      return;
+    }
+    if (current.length >= 6) {
+      setInstagramPostError('Máximo 6 publicaciones conectadas. Quita una para agregar otra.');
+      return;
+    }
+
+    const nextTexts: SiteTexts = {
+      ...siteTextsForm,
+      instagramPosts: [...current, parsed.canonicalUrl],
+    };
+    setSiteTextsForm(nextTexts);
+    setNewInstagramPostUrl('');
+    await persistSiteTexts(nextTexts, 'Publicación de Instagram conectada y publicada en vivo.');
+  };
+
+  const handleRemoveInstagramPost = async (postUrl: string) => {
+    const nextTexts: SiteTexts = {
+      ...siteTextsForm,
+      instagramPosts: (siteTextsForm.instagramPosts || []).filter((u) => u !== postUrl),
+    };
+    setSiteTextsForm(nextTexts);
+    await persistSiteTexts(nextTexts, 'Publicación de Instagram quitada y actualizada en vivo.');
+  };
+
+  const handleRemoveInstagramPhoto = async (index: number) => {
+    const nextTexts: SiteTexts = {
+      ...siteTextsForm,
+      instagramImages: (siteTextsForm.instagramImages || []).filter((_, idx) => idx !== index),
+    };
+    setSiteTextsForm(nextTexts);
+    await persistSiteTexts(nextTexts, 'Foto de galería Instagram quitada y actualizada en vivo.');
   };
 
   // Check session on mount
@@ -565,8 +724,9 @@ export default function AdminPage() {
 
     try {
       for (let i = 0; i < files.length; i++) {
+        const preparedFile = await optimizeImageFile(files[i]);
         const formData = new FormData();
-        formData.append('file', files[i]);
+        formData.append('file', preparedFile);
         const res = await fetch('/api/admin/upload', {
           method: 'POST',
           body: formData,
@@ -1684,31 +1844,44 @@ export default function AdminPage() {
                 className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
               />
             </div>
-            <div className="pt-2 border-t border-surface-100 space-y-2">
+            <div className="pt-2 border-t border-surface-100 space-y-3">
               <label className="block font-bold text-black uppercase tracking-wider">
                 Foto de portada (opcional — déjalo vacío para diseño negro minimalista)
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{isUploadingSiteAsset === 'heroImageUrl' ? 'Subiendo...' : 'Subir foto portada'}</span>
+                  <span>{isUploadingSiteAsset === 'heroImageUrl' ? 'Subiendo y publicando...' : 'Subir foto portada'}</span>
                   <input
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) => handleUploadSiteImage('heroImageUrl', e.target.files)}
+                    onChange={(e) => handleUploadSiteImage('heroImageUrl', e)}
                   />
                 </label>
                 {siteTextsForm.heroImageUrl && (
                   <button
                     type="button"
-                    onClick={() => setSiteTextsForm({ ...siteTextsForm, heroImageUrl: '' })}
-                    className="px-3 py-2 text-xs text-surface-600 hover:text-black underline"
+                    onClick={() => handleRemoveSiteImage('heroImageUrl')}
+                    className="px-3 py-2 text-xs text-red-600 hover:text-red-700 font-semibold underline"
                   >
                     Quitar foto
                   </button>
                 )}
               </div>
+              {siteTextsForm.heroImageUrl && (
+                <div className="relative w-full max-w-md aspect-[16/9] bg-surface-100 border border-surface-200 rounded-xl overflow-hidden shadow-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={siteTextsForm.heroImageUrl}
+                    alt="Vista previa portada"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <span className="absolute bottom-2 left-2 bg-black/80 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                    Portada activa en vivo
+                  </span>
+                </div>
+              )}
               <input
                 type="text"
                 placeholder="URL de foto de portada (https://...)"
@@ -1866,31 +2039,51 @@ export default function AdminPage() {
                 />
               </div>
             </div>
-            <div className="pt-2 border-t border-surface-100 space-y-2">
+            <div className="pt-2 border-t border-surface-100 space-y-3">
               <label className="block font-bold text-black uppercase tracking-wider">
-                Foto de la fundadora / marca (opcional)
+                Foto de la fundadora / historia de marca (se publica automáticamente al subir)
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{isUploadingSiteAsset === 'storyImageUrl' ? 'Subiendo...' : 'Subir foto fundadora'}</span>
+                  <span>{isUploadingSiteAsset === 'storyImageUrl' ? 'Subiendo y publicando...' : 'Subir foto fundadora'}</span>
                   <input
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) => handleUploadSiteImage('storyImageUrl', e.target.files)}
+                    onChange={(e) => handleUploadSiteImage('storyImageUrl', e)}
                   />
                 </label>
                 {siteTextsForm.storyImageUrl && (
                   <button
                     type="button"
-                    onClick={() => setSiteTextsForm({ ...siteTextsForm, storyImageUrl: '' })}
-                    className="px-3 py-2 text-xs text-surface-600 hover:text-black underline"
+                    onClick={() => handleRemoveSiteImage('storyImageUrl')}
+                    className="px-3 py-2 text-xs text-red-600 hover:text-red-700 font-semibold underline"
                   >
                     Quitar foto
                   </button>
                 )}
               </div>
+              {siteTextsForm.storyImageUrl && (
+                <div className="flex items-start gap-4 p-3 bg-surface-50 border border-surface-200 rounded-xl">
+                  <div className="relative w-28 aspect-[4/5] bg-surface-100 border border-surface-200 rounded-lg overflow-hidden flex-shrink-0 shadow-sm">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={siteTextsForm.storyImageUrl}
+                      alt="Vista previa foto fundadora"
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </div>
+                  <div className="space-y-1.5 pt-1">
+                    <span className="inline-block bg-black text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                      Foto activa en Inicio y /nosotros
+                    </span>
+                    <p className="text-[11px] text-surface-600 leading-relaxed">
+                      Esta foto se muestra junto a &ldquo;Nuestra historia&rdquo; en la portada y en la página Nosotros.
+                    </p>
+                  </div>
+                </div>
+              )}
               <input
                 type="text"
                 placeholder="URL de foto de la fundadora (https://...)"
@@ -2001,35 +2194,119 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-surface-100 space-y-2">
-              <label className="block font-bold text-black uppercase tracking-wider">
-                Fotos reales para la galería de Instagram ({(siteTextsForm.instagramImages || []).length}/8)
-              </label>
+            {/* Opción A: Conectar Posts o Reels reales de Instagram por enlace */}
+            <div className="pt-3 border-t border-surface-100 space-y-3">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider">
+                  Conectar Posts o Reels directos de Instagram ({(siteTextsForm.instagramPosts || []).length}/6)
+                </label>
+                <p className="text-[11px] text-surface-500 mt-0.5">
+                  Copia el enlace de cualquier publicación o Reel de @tiendahachiko.cl y pégalo aquí. Se mostrará incrustado en vivo en la sección de Instagram de la tienda.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="url"
+                  placeholder="https://www.instagram.com/p/... o https://www.instagram.com/reel/..."
+                  value={newInstagramPostUrl}
+                  onChange={(e) => {
+                    setInstagramPostError(null);
+                    setNewInstagramPostUrl(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddInstagramPost();
+                    }
+                  }}
+                  className="flex-1 px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
+                />
+                <button
+                  type="button"
+                  disabled={isSavingTexts || !newInstagramPostUrl.trim()}
+                  onClick={handleAddInstagramPost}
+                  className="px-5 py-2.5 bg-black hover:bg-red-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Instagram className="w-3.5 h-3.5" />
+                  <span>+ Conectar Post</span>
+                </button>
+              </div>
+
+              {instagramPostError && (
+                <p className="text-[11px] text-red-600 font-semibold">{instagramPostError}</p>
+              )}
+
+              {(siteTextsForm.instagramPosts || []).length > 0 && (
+                <div className="space-y-2 pt-1">
+                  {(siteTextsForm.instagramPosts || []).map((postUrl) => {
+                    const parsed = parseInstagramPostUrl(postUrl);
+                    return (
+                      <div
+                        key={postUrl}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-surface-50 border border-surface-200 rounded-xl"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="px-2 py-0.5 bg-black text-white text-[9px] font-bold uppercase tracking-wider rounded-full flex-shrink-0">
+                            {parsed?.type === 'reel' ? 'REEL' : 'POST'}
+                          </span>
+                          <a
+                            href={postUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-mono text-black hover:underline truncate inline-flex items-center gap-1"
+                          >
+                            <span className="truncate">{postUrl}</span>
+                            <ExternalLink className="w-3 h-3 flex-shrink-0 text-surface-400" />
+                          </a>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveInstagramPost(postUrl)}
+                          className="p-1 text-surface-400 hover:text-red-600 transition flex-shrink-0"
+                          title="Desconectar publicación"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Opción B: Subir fotos reales a la galería de Instagram */}
+            <div className="pt-3 border-t border-surface-100 space-y-2.5">
+              <div>
+                <label className="block font-bold text-black uppercase tracking-wider">
+                  O subir fotos directas a la galería de Instagram ({(siteTextsForm.instagramImages || []).length}/8)
+                </label>
+                <p className="text-[11px] text-surface-500 mt-0.5">
+                  Las fotos se publican automáticamente en la grilla editorial de Instagram y llevan directo a {siteTextsForm.instagramHandle || '@tiendahachiko.cl'}.
+                </p>
+              </div>
               <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
                 <Upload className="w-3.5 h-3.5" />
-                <span>{isUploadingSiteAsset === 'instagramImages' ? 'Subiendo...' : 'Subir fotos de Instagram'}</span>
+                <span>{isUploadingSiteAsset === 'instagramImages' ? 'Subiendo y publicando...' : 'Subir fotos de Instagram'}</span>
                 <input
                   type="file"
                   accept="image/*"
                   multiple
                   className="hidden"
-                  onChange={(e) => handleUploadSiteImage('instagramImages', e.target.files)}
+                  onChange={(e) => handleUploadSiteImage('instagramImages', e)}
                 />
               </label>
               {(siteTextsForm.instagramImages || []).length > 0 && (
-                <div className="flex flex-wrap gap-2.5 pt-2">
+                <div className="flex flex-wrap gap-3 pt-2">
                   {(siteTextsForm.instagramImages || []).map((img, i) => (
-                    <div key={`${img}-${i}`} className="relative w-16 h-16 bg-surface-100 overflow-hidden border border-surface-200">
-                      <Image src={img} alt="IG" fill className="object-cover" />
+                    <div key={`${img}-${i}`} className="relative w-20 h-20 bg-surface-100 overflow-hidden border border-surface-200 rounded-lg shadow-sm">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={img} alt={`Instagram ${i + 1}`} className="w-full h-full object-cover object-center" />
                       <button
                         type="button"
-                        onClick={() =>
-                          setSiteTextsForm((prev) => ({
-                            ...prev,
-                            instagramImages: (prev.instagramImages || []).filter((_, idx) => idx !== i),
-                          }))
-                        }
-                        className="absolute top-0.5 right-0.5 p-0.5 bg-black/80 text-white rounded-full"
+                        onClick={() => handleRemoveInstagramPhoto(i)}
+                        className="absolute top-1 right-1 p-0.5 bg-black/80 hover:bg-red-600 text-white rounded-full transition"
+                        title="Quitar foto"
                       >
                         <X className="w-3 h-3" />
                       </button>

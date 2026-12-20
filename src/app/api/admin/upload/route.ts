@@ -62,9 +62,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > 10 * 1024 * 1024) {
       return NextResponse.json(
-        { error: 'La imagen excede el límite de 5MB.' },
+        { error: 'La imagen excede el límite de 10MB.' },
         { status: 400 }
       );
     }
