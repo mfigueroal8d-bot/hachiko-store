@@ -11,7 +11,7 @@
 
   body {
     background-color: #FFFFFF;
-    color: #111111;
+    color: #000000;
     max-width: 100%;
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
@@ -36,7 +36,7 @@
 
 /* Editorial Monochrome Selection */
 ::selection {
-  background-color: #111111;
+  background-color: #000000;
   color: #FFFFFF;
 }
 
