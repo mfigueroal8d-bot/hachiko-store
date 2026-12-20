@@ -151,6 +151,7 @@ export interface SiteTexts {
   contactEmail: string;
   instagramHandle: string;
   instagramUrl: string;
+  instagramFeedUrl?: string;
   instagramImages: string[];
   instagramImageLinks?: Record<string, string>;
   instagramPosts?: string[];

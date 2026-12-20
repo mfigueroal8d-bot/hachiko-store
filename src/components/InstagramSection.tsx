@@ -1,23 +1,64 @@
 'use client';
 
-import React from 'react';
-import { Instagram, ArrowUpRight } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Instagram, ArrowUpRight, Play } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
+
+interface FeedPost {
+  id: string;
+  imageUrl: string;
+  permalink: string;
+  caption?: string;
+  isVideo?: boolean;
+}
 
 export function InstagramSection() {
   const t = useSiteTexts();
   const handle = t.instagramHandle || '@tiendahachiko.cl';
   const profileUrl = t.instagramUrl || 'https://www.instagram.com/tiendahachiko.cl/';
-  const images = Array.isArray(t.instagramImages)
-    ? t.instagramImages
-        .map((u) => (typeof u === 'string' ? u.trim() : ''))
-        .filter(Boolean)
-        .slice(0, 8)
-    : [];
-  const links =
-    t.instagramImageLinks && typeof t.instagramImageLinks === 'object'
-      ? t.instagramImageLinks
-      : {};
+
+  const manualFallback = useMemo<FeedPost[]>(() => {
+    const imgs = Array.isArray(t.instagramImages)
+      ? t.instagramImages
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter(Boolean)
+          .slice(0, 8)
+      : [];
+    const links =
+      t.instagramImageLinks && typeof t.instagramImageLinks === 'object'
+        ? t.instagramImageLinks
+        : {};
+    return imgs.map((imgUrl, idx) => ({
+      id: `manual-${idx}-${imgUrl.slice(-10)}`,
+      imageUrl: imgUrl,
+      permalink: links[imgUrl] || profileUrl,
+    }));
+  }, [t.instagramImages, t.instagramImageLinks, profileUrl]);
+
+  const [livePosts, setLivePosts] = useState<FeedPost[] | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/instagram')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.posts) && data.posts.length > 0) {
+          setLivePosts(data.posts.slice(0, 8));
+        } else {
+          setLivePosts([]);
+        }
+      })
+      .catch(() => {
+        // Keep manual fallback silently
+      });
+    return () => {
+      active = false;
+    };
+  }, [t.instagramFeedUrl, t.instagramImages]);
+
+  const posts =
+    livePosts && livePosts.length > 0 ? livePosts : manualFallback;
 
   return (
     <section
@@ -50,40 +91,46 @@ export function InstagramSection() {
           </a>
         </div>
 
-        {/* Editorial 8-Post Instagram Grid (2x4 mobile, 4x2 desktop) — strict aspect-square, zero overflow */}
-        {images.length > 0 ? (
+        {/* Editorial 8-Post Instagram Grid (2x4 mobile, 4x2 desktop) — exact order, strict aspect-square, zero overflow */}
+        {posts.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 w-full min-w-0">
-            {images.map((imgUrl, idx) => {
-              const targetHref = links[imgUrl] || profileUrl;
-              return (
-                <a
-                  key={`${imgUrl}-${idx}`}
-                  href={targetHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Ver publicación ${idx + 1} de ${handle} en Instagram`}
-                  className="group relative w-full aspect-square bg-white border border-surface-200 overflow-hidden block min-w-0"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={imgUrl}
-                    alt={`${handle} — Publicación ${idx + 1}`}
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 block"
+            {posts.slice(0, 8).map((post, idx) => (
+              <a
+                key={post.id}
+                href={post.permalink || profileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Ver publicación ${idx + 1} de ${handle} en Instagram`}
+                className="group relative w-full aspect-square bg-white border border-surface-200 overflow-hidden block min-w-0"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={post.imageUrl}
+                  alt={post.caption || `${handle} — Publicación ${idx + 1}`}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 block"
+                />
+                {post.isVideo && (
+                  <span
+                    className="absolute top-2.5 right-2.5 w-6 h-6 bg-black/65 text-white flex items-center justify-center backdrop-blur-[2px]"
+                    aria-hidden="true"
+                  >
+                    <Play className="w-3 h-3 fill-white" strokeWidth={1.5} />
+                  </span>
+                )}
+                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-300 flex flex-col items-center justify-center gap-1.5 px-3 text-center">
+                  <Instagram
+                    className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                    strokeWidth={1.5}
                   />
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors duration-300 flex flex-col items-center justify-center gap-1.5 px-2 text-center">
-                    <Instagram
-                      className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                      strokeWidth={1.5}
-                    />
-                    <span className="text-[9px] uppercase tracking-[0.22em] text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 font-medium">
-                      Ver post
-                    </span>
-                  </div>
-                </a>
-              );
-            })}
+                  <span className="text-[9px] uppercase tracking-[0.22em] text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 font-medium">
+                    {post.isVideo ? 'Ver Reel' : 'Ver post'}
+                  </span>
+                </div>
+              </a>
+            ))}
           </div>
         ) : (
           <a

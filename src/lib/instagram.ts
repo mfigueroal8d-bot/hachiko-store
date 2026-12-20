@@ -47,3 +47,22 @@ export function parseInstagramPostUrl(input: unknown): ParsedInstagramPost | nul
 
   return { type, code, canonicalUrl, embedUrl };
 }
+
+/**
+ * Validates an official Behold JSON Feed URL (prevents SSRF by strictly whitelisting feeds.behold.so).
+ */
+export function sanitizeInstagramFeedUrl(input: unknown): string {
+  if (typeof input !== 'string') return '';
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    if (parsed.hostname.toLowerCase() !== 'feeds.behold.so') return '';
+    if (!/^\/[a-zA-Z0-9_-]{8,64}\/?$/.test(parsed.pathname)) return '';
+    return `https://feeds.behold.so${parsed.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return '';
+  }
+}

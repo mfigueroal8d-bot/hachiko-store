@@ -49,6 +49,7 @@ const FALLBACK_TEXTS: SiteTexts = {
   contactEmail: 'contactohachiko@gmail.com',
   instagramHandle: '@tiendahachiko.cl',
   instagramUrl: 'https://www.instagram.com/tiendahachiko.cl/',
+  instagramFeedUrl: '',
   instagramImages: [],
   instagramImageLinks: {},
   instagramPosts: [],
