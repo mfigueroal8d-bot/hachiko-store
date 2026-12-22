@@ -43,7 +43,7 @@ interface TrackedOrder {
   region: string;
   subtotal: number;
   shippingCost: number;
-  shippingMode?: 'prepaid' | 'por_pagar';
+  shippingMode?: 'prepaid' | 'por_pagar' | 'pickup_concepcion' | 'delivery_arauco';
   discount: number;
   total: number;
   items: {
@@ -587,10 +587,20 @@ function TrackingContent() {
 
               <div className="pt-3 border-t border-surface-100 space-y-1.5 text-xs font-light text-surface-600">
                 <div className="flex justify-between">
-                  <span>Envío Blue Express</span>
+                  <span>
+                    {tracked.shippingMode === 'pickup_concepcion'
+                      ? 'Retiro Espacio Huellas Concepción'
+                      : tracked.shippingMode === 'delivery_arauco'
+                      ? 'Delivery Arauco (fines de semana)'
+                      : 'Envío Blue Express'}
+                  </span>
                   <span className="text-black">
                     {tracked.shippingMode === 'por_pagar'
                       ? 'Por pagar en destino'
+                      : tracked.shippingMode === 'pickup_concepcion' ||
+                        tracked.shippingMode === 'delivery_arauco' ||
+                        tracked.shippingCost === 0
+                      ? 'Gratis'
                       : formatCLP(tracked.shippingCost)}
                   </span>
                 </div>

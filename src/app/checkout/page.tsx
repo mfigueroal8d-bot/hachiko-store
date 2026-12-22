@@ -5,10 +5,23 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
-import { CHILE_REGIONS } from '@/data/chile-regions';
+import {
+  CHILE_REGIONS,
+  DELIVERY_ARAUCO_INFO,
+  FREE_SHIPPING_THRESHOLD,
+  PICKUP_CONCEPCION_INFO,
+} from '@/data/chile-regions';
 import { formatCLP, formatRUT, validateRUT } from '@/lib/formatters';
 import { CustomerDetails, ShippingPaymentMode } from '@/types';
-import { ShieldCheck, Truck, Lock, ArrowLeft, CreditCard, AlertCircle } from 'lucide-react';
+import {
+  Truck,
+  Lock,
+  ArrowLeft,
+  CreditCard,
+  AlertCircle,
+  MapPin,
+  Clock,
+} from 'lucide-react';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -23,7 +36,7 @@ export default function CheckoutPage() {
     address: '',
     apartment: '',
     region: CHILE_REGIONS[0].name,
-    commune: CHILE_REGIONS[0].comunas[0] || 'Santiago',
+    commune: CHILE_REGIONS[0].comunas[0] || 'Concepción',
     notes: '',
   });
 
@@ -35,7 +48,19 @@ export default function CheckoutPage() {
   const currentRegion = CHILE_REGIONS.find((r) => r.name === formData.region) || CHILE_REGIONS[0];
   const comunasList = currentRegion.comunas;
 
-  const shippingCost = shippingMode === 'por_pagar' ? 0 : currentRegion.baseShippingCost;
+  const qualifiesFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
+  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+
+  const isPickupConcepcion = shippingMode === 'pickup_concepcion';
+  const isDeliveryArauco = shippingMode === 'delivery_arauco';
+
+  const shippingCost =
+    shippingMode === 'por_pagar' ||
+    isPickupConcepcion ||
+    isDeliveryArauco ||
+    qualifiesFreeShipping
+      ? 0
+      : currentRegion.baseShippingCost;
 
   const grandTotal = Math.max(0, subtotal + shippingCost - discountAmount);
 
@@ -65,6 +90,24 @@ export default function CheckoutPage() {
     }
   };
 
+  const handleSelectDeliveryMode = (mode: ShippingPaymentMode) => {
+    setShippingMode(mode);
+    setFormError(null);
+    if (mode === 'delivery_arauco') {
+      setFormData((prev) => ({
+        ...prev,
+        region: 'Región del Biobío',
+        commune: 'Arauco',
+      }));
+    } else if (mode === 'pickup_concepcion') {
+      setFormData((prev) => ({
+        ...prev,
+        region: 'Región del Biobío',
+        commune: 'Concepción',
+      }));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -79,7 +122,13 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (!formData.firstName || !formData.lastName || !formData.email || !formData.phone || !formData.address) {
+    if (
+      !formData.firstName ||
+      !formData.lastName ||
+      !formData.email ||
+      !formData.phone ||
+      (!isPickupConcepcion && !formData.address.trim())
+    ) {
       setFormError('Por favor completa todos los campos obligatorios.');
       return;
     }
@@ -139,6 +188,20 @@ export default function CheckoutPage() {
     );
   }
 
+  const shippingSummaryLabel = isPickupConcepcion
+    ? 'Retiro Espacio Huellas Concepción'
+    : isDeliveryArauco
+    ? 'Delivery Arauco (fines de semana)'
+    : `Envío Blue Express (${formData.commune})`;
+
+  const shippingSummaryValue = isPickupConcepcion || isDeliveryArauco
+    ? 'Gratis'
+    : shippingMode === 'por_pagar'
+    ? 'Por pagar en destino'
+    : shippingCost === 0
+    ? 'Gratis'
+    : formatCLP(shippingCost);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
       <div className="mb-6">
@@ -155,14 +218,14 @@ export default function CheckoutPage() {
         {/* Left Column: Form */}
         <div className="lg:col-span-7">
           <div className="bg-white p-6 sm:p-8 rounded-sm shadow-sm border border-surface-200">
-            <div className="flex items-center justify-between pb-4 border-b border-surface-200 mb-6">
+            <div className="flex items-center justify-between pb-4 border-b border-surface-200 mb-6 gap-3">
               <div>
                 <h1 className="text-2xl font-serif text-black">Finalizar Compra</h1>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Envíos solo por Blue Express a todo Chile • Pago por Mercado Pago.
+                  Blue Express a todo Chile · Retiro Concepción · Delivery Arauco · Pago por Mercado Pago.
                 </p>
               </div>
-              <div className="flex items-center gap-1 text-xs text-black bg-surface-100 px-2.5 py-1 border border-surface-200 font-medium">
+              <div className="flex items-center gap-1 text-xs text-black bg-surface-100 px-2.5 py-1 border border-surface-200 font-medium flex-shrink-0">
                 <Lock className="w-3.5 h-3.5 text-black" />
                 <span>Checkout Seguro</span>
               </div>
@@ -176,7 +239,7 @@ export default function CheckoutPage() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Contact info */}
+              {/* 1. Contact info */}
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-widest text-black mb-3">
                   1. Datos de Contacto
@@ -257,137 +320,262 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {/* Address */}
-              <div className="pt-4 border-t border-surface-100">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-black mb-3">
-                  2. Dirección de Envío en Chile
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-surface-700 mb-1">
-                      Región *
-                    </label>
-                    <select
-                      value={formData.region}
-                      onChange={handleRegionChange}
-                      className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
-                    >
-                      {CHILE_REGIONS.map((r) => (
-                        <option key={r.id} value={r.name}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-surface-700 mb-1">
-                      Comuna *
-                    </label>
-                    <select
-                      value={formData.commune}
-                      onChange={(e) => setFormData({ ...formData, commune: e.target.value })}
-                      className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
-                    >
-                      {comunasList.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              {/* 2. Delivery Mode Selector (4 Official Hachiko Options) */}
+              <div className="pt-4 border-t border-surface-100 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-widest text-black">
+                    2. Forma de Entrega
+                  </h2>
+                  {qualifiesFreeShipping ? (
+                    <span className="text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 bg-black text-white">
+                      ¡Envío gratis desbloqueado!
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-surface-500">
+                      Envío gratis desde {formatCLP(FREE_SHIPPING_THRESHOLD)} (te faltan{' '}
+                      <strong className="text-black">{formatCLP(remainingForFreeShipping)}</strong>)
+                    </span>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-surface-700 mb-1">
-                      Calle y Número *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ej: Av. Apoquindo 4500"
-                      value={formData.address}
-                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                      className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-surface-700 mb-1">
-                      Depto / Casa (Opcional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ej: Depto 502"
-                      value={formData.apartment}
-                      onChange={(e) => setFormData({ ...formData, apartment: e.target.value })}
-                      className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Option 1: Blue Express Pago Anticipado / Gratis >= 69.990 */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDeliveryMode('prepaid')}
+                    className={`p-3.5 text-left border transition ${
+                      shippingMode === 'prepaid'
+                        ? 'border-black bg-surface-50 ring-1 ring-black'
+                        : 'border-surface-200 bg-white hover:border-black'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-black">Blue Express · Anticipado</span>
+                      <span className="text-xs font-mono font-bold text-black">
+                        {qualifiesFreeShipping ? 'GRATIS' : formatCLP(currentRegion.baseShippingCost)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-surface-500 mt-1 leading-snug">
+                      {qualifiesFreeShipping
+                        ? 'Envío gratuito por compra desde $69.990 en productos.'
+                        : 'Pagas junto con tu prenda la tarifa referencial Blue Express.'}
+                    </p>
+                  </button>
+
+                  {/* Option 2: Blue Express Pago a Destino */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDeliveryMode('por_pagar')}
+                    className={`p-3.5 text-left border transition ${
+                      shippingMode === 'por_pagar'
+                        ? 'border-black bg-surface-50 ring-1 ring-black'
+                        : 'border-surface-200 bg-white hover:border-black'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-black">Blue Express · Por pagar</span>
+                      <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 bg-black text-white">
+                        En destino
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-surface-500 mt-1 leading-snug">
+                      Pagas el valor exacto directamente a Blue Express al recibir ($0 ahora).
+                    </p>
+                  </button>
+
+                  {/* Option 3: Retiro Espacio Huellas Concepción */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDeliveryMode('pickup_concepcion')}
+                    className={`p-3.5 text-left border transition ${
+                      isPickupConcepcion
+                        ? 'border-black bg-surface-50 ring-1 ring-black'
+                        : 'border-surface-200 bg-white hover:border-black'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-black">Retiro Espacio Huellas</span>
+                      <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 bg-black text-white">
+                        Gratis
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-surface-500 mt-1 leading-snug">
+                      Centro de Concepción · Castellón #396, segundo piso.
+                    </p>
+                  </button>
+
+                  {/* Option 4: Delivery Gratuito Arauco */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDeliveryMode('delivery_arauco')}
+                    className={`p-3.5 text-left border transition ${
+                      isDeliveryArauco
+                        ? 'border-black bg-surface-50 ring-1 ring-black'
+                        : 'border-surface-200 bg-white hover:border-black'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-black">Delivery Ciudad de Arauco</span>
+                      <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 bg-black text-white">
+                        Gratis
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-surface-500 mt-1 leading-snug">
+                      Delivery gratuito en Arauco solo los fines de semana.
+                    </p>
+                  </button>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-surface-700 mb-1">
-                    Indicaciones para el repartidor (Opcional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ej: Dejar en conserjería si no contesto"
-                    value={formData.notes}
-                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                    className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
-                  />
-                </div>
-
-                {/* Shipping Payment Mode Selector */}
-                <div className="mt-5">
-                  <label className="block text-xs font-semibold text-surface-700 mb-2">
-                    Modalidad de envío (Blue Express) *
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setShippingMode('prepaid')}
-                      className={`p-3.5 text-left border transition ${
-                        shippingMode === 'prepaid'
-                          ? 'border-black bg-surface-50 ring-1 ring-black'
-                          : 'border-surface-200 bg-white hover:border-surface-400'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-black">Pagar envío ahora</span>
-                        <span className="text-xs font-mono font-bold text-black">
-                          {formatCLP(currentRegion.baseShippingCost)}
-                        </span>
+                {/* Conditional Delivery Details */}
+                {isPickupConcepcion ? (
+                  <div className="p-4 bg-ivory border border-black space-y-2 text-xs">
+                    <div className="flex items-center gap-2 font-bold text-black uppercase tracking-wider text-[11px]">
+                      <MapPin className="w-4 h-4 text-red-600 flex-shrink-0" />
+                      <span>{PICKUP_CONCEPCION_INFO.title}</span>
+                    </div>
+                    <p className="text-surface-700 leading-relaxed">
+                      {PICKUP_CONCEPCION_INFO.locationNote}{' '}
+                      <strong className="text-black">Dirección: {PICKUP_CONCEPCION_INFO.address}.</strong>
+                    </p>
+                    <p className="flex items-center gap-1.5 text-surface-700">
+                      <Clock className="w-3.5 h-3.5 text-black flex-shrink-0" />
+                      <span>
+                        <strong className="text-black">Horario:</strong> {PICKUP_CONCEPCION_INFO.hours}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-red-700 leading-relaxed pt-1 border-t border-surface-200">
+                      {PICKUP_CONCEPCION_INFO.storagePolicy}
+                    </p>
+                  </div>
+                ) : isDeliveryArauco ? (
+                  <div className="space-y-3 p-4 bg-ivory border border-black">
+                    <div className="flex items-center gap-2 font-bold text-black uppercase tracking-wider text-[11px]">
+                      <Truck className="w-4 h-4 text-red-600 flex-shrink-0" />
+                      <span>{DELIVERY_ARAUCO_INFO.title} · {DELIVERY_ARAUCO_INFO.schedule}</span>
+                    </div>
+                    <p className="text-[11px] text-surface-700">{DELIVERY_ARAUCO_INFO.note}</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-surface-700 mb-1">
+                          Dirección exacta en Arauco *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej: Calle Esmeralda #450, Arauco"
+                          value={formData.address}
+                          onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                          className="w-full text-xs px-3 py-2.5 bg-white border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
+                        />
                       </div>
-                      <p className="text-[11px] text-surface-500 mt-1 leading-snug">
-                        Incluye el valor del despacho Blue Express en tu pago con Mercado Pago.
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShippingMode('por_pagar')}
-                      className={`p-3.5 text-left border transition ${
-                        shippingMode === 'por_pagar'
-                          ? 'border-black bg-surface-50 ring-1 ring-black'
-                          : 'border-surface-200 bg-white hover:border-surface-400'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-black">Envío por pagar</span>
-                        <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 bg-black text-white">
-                          En destino
-                        </span>
+                      <div>
+                        <label className="block text-xs font-semibold text-surface-700 mb-1">
+                          Casa / Referencia
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej: Casa esquina"
+                          value={formData.apartment}
+                          onChange={(e) => setFormData({ ...formData, apartment: e.target.value })}
+                          className="w-full text-xs px-3 py-2.5 bg-white border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
+                        />
                       </div>
-                      <p className="text-[11px] text-surface-500 mt-1 leading-snug">
-                        Pagas el despacho directamente a Blue Express al recibir tu pedido ($0 ahora).
-                      </p>
-                    </button>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-surface-700 mb-1">
+                        Horario o indicaciones para el fin de semana (Opcional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej: Sábado en la tarde, llamar al llegar"
+                        value={formData.notes}
+                        onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                        className="w-full text-xs px-3 py-2.5 bg-white border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
+                      />
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-surface-700 mb-1">
+                          Región *
+                        </label>
+                        <select
+                          value={formData.region}
+                          onChange={handleRegionChange}
+                          className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
+                        >
+                          {CHILE_REGIONS.map((r) => (
+                            <option key={r.id} value={r.name}>
+                              {r.name} ({formatCLP(r.baseShippingCost)})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-surface-700 mb-1">
+                          Comuna *
+                        </label>
+                        <select
+                          value={formData.commune}
+                          onChange={(e) => setFormData({ ...formData, commune: e.target.value })}
+                          className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
+                        >
+                          {comunasList.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-surface-700 mb-1">
+                          Calle y Número *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej: Av. O'Higgins 1250"
+                          value={formData.address}
+                          onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                          className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-surface-700 mb-1">
+                          Depto / Casa (Opcional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej: Depto 502"
+                          value={formData.apartment}
+                          onChange={(e) => setFormData({ ...formData, apartment: e.target.value })}
+                          className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-surface-700 mb-1">
+                        Indicaciones para el repartidor (Opcional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej: Dejar en conserjería si no contesto"
+                        value={formData.notes}
+                        onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                        className="w-full text-xs px-3 py-2.5 bg-surface-50 border border-surface-300 rounded focus:outline-none focus:border-black font-medium"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Payment Section */}
+              {/* 3. Payment Section */}
               <div className="pt-4 border-t border-surface-100">
                 <h2 className="text-xs font-bold uppercase tracking-widest text-black mb-3">
                   3. Método de Pago Seguro
@@ -406,7 +594,7 @@ export default function CheckoutPage() {
                       </span>
                     </div>
                     <p className="text-xs text-surface-600 mt-1 leading-relaxed">
-                      Paga de forma 100% segura por Mercado Pago con tus tarjetas de Débito, Crédito (hasta 6 cuotas sin interés), Redcompra o saldo Mercado Pago. Serás redirigida a la pasarela cifrada oficial.
+                      Paga de forma 100% segura por Mercado Pago con tus tarjetas de Débito, Crédito (hasta 6 cuotas sin interés), Redcompra o saldo Mercado Pago.
                     </p>
                   </div>
                 </div>
@@ -483,13 +671,13 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-1">
-                  <Truck className="w-3.5 h-3.5 text-surface-400" />
-                  <span>Despacho a {formData.commune}:</span>
+              <div className="flex justify-between items-center gap-2">
+                <span className="flex items-center gap-1 min-w-0">
+                  <Truck className="w-3.5 h-3.5 text-surface-400 flex-shrink-0" />
+                  <span className="truncate">{shippingSummaryLabel}:</span>
                 </span>
-                <span className={shippingMode === 'por_pagar' ? 'font-semibold text-black' : ''}>
-                  {shippingMode === 'por_pagar' ? 'Por pagar en destino' : formatCLP(shippingCost)}
+                <span className="font-semibold text-black whitespace-nowrap">
+                  {shippingSummaryValue}
                 </span>
               </div>
 
@@ -503,23 +691,26 @@ export default function CheckoutPage() {
               </p>
             </div>
 
-            <div className="mt-6 p-4 bg-ivory border border-surface-200 text-xs text-surface-600 space-y-1.5 font-light">
-              <div className="flex items-center gap-1.5 text-black font-medium">
+            <div className="mt-6 p-4 bg-ivory border border-surface-200 text-xs text-surface-600 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-black font-semibold">
                 <Truck className="w-4 h-4 text-black" strokeWidth={1.5} />
-                <span>Despachos por Blue Express</span>
+                <span>Tiempos y modalidades de entrega</span>
               </div>
               <p className="text-[11px] pl-5">
-                • <strong className="font-medium text-black">Preparación:</strong> 2 a 3 días hábiles.
+                • <strong className="font-semibold text-black">Confección y preparación:</strong> 1 a 3 días hábiles (mismo día si está en stock).
               </p>
               <p className="text-[11px] pl-5">
-                • <strong className="font-medium text-black">Santiago:</strong> 2 a 4 días hábiles desde el despacho.
+                • <strong className="font-semibold text-black">Envío gratis:</strong> por compras desde {formatCLP(FREE_SHIPPING_THRESHOLD)} en productos.
               </p>
               <p className="text-[11px] pl-5">
-                • <strong className="font-medium text-black">Regiones:</strong> 3 a 7 días hábiles desde el despacho.
+                • <strong className="font-semibold text-black">Retiro gratis:</strong> Espacio Huellas Concepción (Castellón #396, 2° piso).
+              </p>
+              <p className="text-[11px] pl-5">
+                • <strong className="font-semibold text-black">Delivery gratis Arauco:</strong> solo los fines de semana.
               </p>
               <p className="text-[11px] pl-5 pt-1">
                 Al finalizar aceptas nuestras{' '}
-                <Link href="/cambios-y-devoluciones" className="underline hover:text-black font-normal text-black">
+                <Link href="/cambios-y-devoluciones" className="underline hover:text-black font-semibold text-black">
                   Políticas de Cambios y Devoluciones
                 </Link>.
               </p>

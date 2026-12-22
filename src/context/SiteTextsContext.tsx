@@ -2,27 +2,32 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { SiteTexts } from '@/types';
+import {
+  DEFAULT_FAQ_ITEMS,
+  DEFAULT_RETURNS_POLICY_TEXT,
+  DEFAULT_SHIPPING_POLICY_TEXT,
+} from '@/lib/default-policies';
 
 const FALLBACK_TEXTS: SiteTexts = {
   announcements: [
+    'ENVÍO GRATIS POR COMPRAS DESDE $69.990 · BLUE EXPRESS',
+    'RETIRO GRATIS EN CONCEPCIÓN (ESPACIO HUELLAS) · DELIVERY GRATIS ARAUCO',
     '10% DE DESCUENTO EN TU PRIMERA COMPRA',
-    'ENVÍOS A TODO CHILE POR BLUE EXPRESS',
     'PAGO SEGURO CON MERCADO PAGO',
-    'CAMBIOS Y DEVOLUCIONES',
   ],
   heroTag: 'HACHIKO — BY DANIELA DURÁN',
   heroTitleLine1: 'Esenciales que',
   heroTitleLine2: 'hablan por ti.',
   heroSubtitle:
-    'Moda femenina de estética minimalista y atemporal. Vestidos, tops, bikinis y piezas seleccionadas con atención en cada detalle.',
+    'Moda femenina de estética minimalista y atemporal. Confección nacional pensada con dedicación en cada detalle.',
   heroPrimaryCta: 'Nuevos ingresos',
   heroSecondaryCta: 'Ver tienda',
   heroImageUrl: '',
   marqueeItems: [
-    'ENVÍOS A TODO CHILE POR BLUE EXPRESS',
-    '10% DE DESCUENTO EN TU PRIMERA COMPRA',
+    'ENVÍO GRATIS DESDE $69.990 · BLUE EXPRESS',
+    'RETIRO ESPACIO HUELLAS CONCEPCIÓN',
+    'DELIVERY GRATUITO ARAUCO FINES DE SEMANA',
     'PAGO SEGURO CON MERCADO PAGO',
-    'CAMBIOS Y DEVOLUCIONES',
   ],
   catalogTag: 'Colección',
   catalogTitle: 'Tienda',
@@ -43,8 +48,7 @@ const FALLBACK_TEXTS: SiteTexts = {
     'Te damos un 10% de descuento para tener tu primera prenda Hachiko',
   promoButtonText: 'Enviar',
   promoDismissText: 'Continuar sin descuento',
-  footerDescription:
-    'Moda femenina minimalista — By Daniela Durán.',
+  footerDescription: 'Moda femenina minimalista — By Daniela Durán.',
   whatsappNumber: '56976689003',
   contactEmail: 'contactohachiko@gmail.com',
   instagramHandle: '@tiendahachiko.cl',
@@ -53,11 +57,14 @@ const FALLBACK_TEXTS: SiteTexts = {
   instagramImages: [],
   instagramImageLinks: {},
   instagramPosts: [],
+  shippingPolicyText: DEFAULT_SHIPPING_POLICY_TEXT,
+  returnsPolicyText: DEFAULT_RETURNS_POLICY_TEXT,
+  faqItems: DEFAULT_FAQ_ITEMS,
 };
 
 interface SiteTextsContextType {
   texts: SiteTexts;
-  refreshTexts: () => void;
+  refreshTexts: (override?: SiteTexts) => void;
 }
 
 const SiteTextsContext = createContext<SiteTextsContextType>({
@@ -68,9 +75,13 @@ const SiteTextsContext = createContext<SiteTextsContextType>({
 export function SiteTextsProvider({ children }: { children: React.ReactNode }) {
   const [texts, setTexts] = useState<SiteTexts>(FALLBACK_TEXTS);
 
-  const refreshTexts = useCallback(() => {
-    fetch('/api/site-texts', { cache: 'no-store' })
-      .then((res) => res.json())
+  const refreshTexts = useCallback((override?: SiteTexts) => {
+    if (override) {
+      setTexts({ ...FALLBACK_TEXTS, ...override });
+      return;
+    }
+    fetch(`/api/site-texts?t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.texts) {
           setTexts({ ...FALLBACK_TEXTS, ...data.texts });
@@ -81,6 +92,9 @@ export function SiteTextsProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshTexts();
+    const onFocus = () => refreshTexts();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [refreshTexts]);
 
   return (

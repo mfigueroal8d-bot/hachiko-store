@@ -2,27 +2,32 @@ import fs from 'fs';
 import path from 'path';
 import { SiteTexts } from '@/types';
 import { getSupabaseAdmin } from './supabase';
+import {
+  DEFAULT_FAQ_ITEMS,
+  DEFAULT_RETURNS_POLICY_TEXT,
+  DEFAULT_SHIPPING_POLICY_TEXT,
+} from './default-policies';
 
 export const DEFAULT_SITE_TEXTS: SiteTexts = {
   announcements: [
+    'ENVÍO GRATIS POR COMPRAS DESDE $69.990 · BLUE EXPRESS',
+    'RETIRO GRATIS EN CONCEPCIÓN (ESPACIO HUELLAS) · DELIVERY GRATIS ARAUCO',
     '10% DE DESCUENTO EN TU PRIMERA COMPRA',
-    'ENVÍOS A TODO CHILE POR BLUE EXPRESS',
     'PAGO SEGURO CON MERCADO PAGO',
-    'CAMBIOS Y DEVOLUCIONES',
   ],
   heroTag: 'HACHIKO — BY DANIELA DURÁN',
   heroTitleLine1: 'Esenciales que',
   heroTitleLine2: 'hablan por ti.',
   heroSubtitle:
-    'Moda femenina de estética minimalista y atemporal. Vestidos, tops, bikinis y piezas seleccionadas con atención en cada detalle.',
+    'Moda femenina de estética minimalista y atemporal. Confección nacional pensada con dedicación en cada detalle.',
   heroPrimaryCta: 'Nuevos ingresos',
   heroSecondaryCta: 'Ver tienda',
   heroImageUrl: '',
   marqueeItems: [
-    'ENVÍOS A TODO CHILE POR BLUE EXPRESS',
-    '10% DE DESCUENTO EN TU PRIMERA COMPRA',
+    'ENVÍO GRATIS DESDE $69.990 · BLUE EXPRESS',
+    'RETIRO ESPACIO HUELLAS CONCEPCIÓN',
+    'DELIVERY GRATUITO ARAUCO FINES DE SEMANA',
     'PAGO SEGURO CON MERCADO PAGO',
-    'CAMBIOS Y DEVOLUCIONES',
   ],
   catalogTag: 'Colección',
   catalogTitle: 'Tienda',
@@ -43,8 +48,7 @@ export const DEFAULT_SITE_TEXTS: SiteTexts = {
     'Te damos un 10% de descuento para tener tu primera prenda Hachiko',
   promoButtonText: 'Enviar',
   promoDismissText: 'Continuar sin descuento',
-  footerDescription:
-    'Moda femenina minimalista — By Daniela Durán.',
+  footerDescription: 'Moda femenina minimalista — By Daniela Durán.',
   whatsappNumber: '56976689003',
   contactEmail: 'contactohachiko@gmail.com',
   instagramHandle: '@tiendahachiko.cl',
@@ -53,6 +57,9 @@ export const DEFAULT_SITE_TEXTS: SiteTexts = {
   instagramImages: [],
   instagramImageLinks: {},
   instagramPosts: [],
+  shippingPolicyText: DEFAULT_SHIPPING_POLICY_TEXT,
+  returnsPolicyText: DEFAULT_RETURNS_POLICY_TEXT,
+  faqItems: DEFAULT_FAQ_ITEMS,
 };
 
 const SITE_TEXTS_KEY = 'main_v2';

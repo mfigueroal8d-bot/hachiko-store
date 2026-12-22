@@ -159,12 +159,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       pickupInstructions !== undefined ? sanitizeString(pickupInstructions, 200) : undefined;
     const cleanNote = note !== undefined ? sanitizeString(note, 200) : undefined;
 
-    // Enforce manual Blue Express tracking number before marking an order as 'shipped'
+    // Enforce manual Blue Express tracking number before marking a Blue Express order as 'shipped'
+    const isBlueExpressOrder =
+      !previous.shippingMode ||
+      previous.shippingMode === 'prepaid' ||
+      previous.shippingMode === 'por_pagar';
     const effectiveTrackingNumber =
       cleanTrackingNumber !== undefined
         ? cleanTrackingNumber.trim()
         : (previous.trackingNumber || '').trim();
-    if (status === 'shipped' && !effectiveTrackingNumber) {
+    if (status === 'shipped' && isBlueExpressOrder && !effectiveTrackingNumber) {
       return NextResponse.json(
         {
           error:

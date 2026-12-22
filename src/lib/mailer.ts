@@ -694,16 +694,28 @@ function renderOrderItemsTable(order: Order, includeTotals = true): string {
     })
     .join('');
 
+  const shippingLabel =
+    order.shippingMode === 'pickup_concepcion'
+      ? 'Retiro Espacio Huellas Concepción'
+      : order.shippingMode === 'delivery_arauco'
+      ? 'Delivery Arauco (fines de semana)'
+      : 'Envío Blue Express';
+
+  const shippingValueHtml =
+    order.shippingMode === 'por_pagar'
+      ? '<strong>Por pagar en destino</strong>'
+      : order.shippingMode === 'pickup_concepcion' ||
+        order.shippingMode === 'delivery_arauco' ||
+        order.shippingCost === 0
+      ? '<strong>Gratis</strong>'
+      : escapeHtml(formatCLP(order.shippingCost));
+
   const totalsHtml = includeTotals
     ? `
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;">
         <tr>
-          <td style="padding:6px 0;font-family:${SANS};font-size:12px;color:#75716B;">Envío Blue Express</td>
-          <td align="right" style="padding:6px 0;font-family:${SANS};font-size:12px;color:#111111;">${
-            order.shippingMode === 'por_pagar'
-              ? '<strong>Por pagar en destino</strong>'
-              : escapeHtml(formatCLP(order.shippingCost))
-          }</td>
+          <td style="padding:6px 0;font-family:${SANS};font-size:12px;color:#75716B;">${shippingLabel}</td>
+          <td align="right" style="padding:6px 0;font-family:${SANS};font-size:12px;color:#111111;">${shippingValueHtml}</td>
         </tr>
         ${
           order.discount > 0
@@ -775,7 +787,13 @@ export async function sendOrderConfirmationEmails(order: Order): Promise<{
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF9F7;border:1px solid #E7E5E0;margin:20px 0 28px;">
         <tr>
           <td style="padding:18px 20px;font-family:${SANS};font-size:12px;color:#57534E;line-height:1.75;">
-            <p style="font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:#75716B;margin:0 0 8px;">Dirección de despacho · Blue Express${order.shippingMode === 'por_pagar' ? ' (Por pagar en destino)' : ''}</p>
+            <p style="font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:#75716B;margin:0 0 8px;">${
+              order.shippingMode === 'pickup_concepcion'
+                ? 'Retiro en tienda · Espacio Huellas Concepción'
+                : order.shippingMode === 'delivery_arauco'
+                ? 'Delivery gratuito · Ciudad de Arauco (fines de semana)'
+                : `Dirección de despacho · Blue Express${order.shippingMode === 'por_pagar' ? ' (Por pagar en destino)' : order.shippingCost === 0 ? ' (Envío gratis)' : ''}`
+            }</p>
             <strong style="color:#111111;">${escapeHtml(order.customer.firstName)} ${escapeHtml(order.customer.lastName)}</strong><br/>
             ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}<br/>
             ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}
@@ -807,7 +825,17 @@ export async function sendOrderConfirmationEmails(order: Order): Promise<{
             <strong style="color:#111111;">Correo:</strong> ${escapeHtml(order.customer.email)}<br/>
             <strong style="color:#111111;">Teléfono:</strong> ${escapeHtml(order.customer.phone)}<br/>
             <strong style="color:#111111;">Despacho:</strong> ${escapeHtml(order.customer.address)}${order.customer.apartment ? ` (${escapeHtml(order.customer.apartment)})` : ''}, ${escapeHtml(order.customer.commune)}, ${escapeHtml(order.customer.region)}<br/>
-            <strong style="color:#111111;">Modalidad envío:</strong> ${order.shippingMode === 'por_pagar' ? '<span style="color:#B91C1C;font-weight:700;">POR PAGAR EN DESTINO (Blue Express)</span>' : `Pagado en compra (${escapeHtml(formatCLP(order.shippingCost))})`}
+            <strong style="color:#111111;">Modalidad entrega:</strong> ${
+              order.shippingMode === 'por_pagar'
+                ? '<span style="color:#B91C1C;font-weight:700;">POR PAGAR EN DESTINO (Blue Express)</span>'
+                : order.shippingMode === 'pickup_concepcion'
+                ? '<span style="color:#B91C1C;font-weight:700;">RETIRO ESPACIO HUELLAS CONCEPCIÓN (Castellón #396, 2° piso)</span>'
+                : order.shippingMode === 'delivery_arauco'
+                ? '<span style="color:#B91C1C;font-weight:700;">DELIVERY GRATUITO ARAUCO (Solo fines de semana)</span>'
+                : order.shippingCost === 0
+                ? 'Envío gratis Blue Express (compra desde $69.990)'
+                : `Pagado en compra (${escapeHtml(formatCLP(order.shippingCost))})`
+            }
           </td>
         </tr>
       </table>

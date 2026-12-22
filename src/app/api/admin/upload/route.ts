@@ -79,20 +79,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const filename = `prenda_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${ext}`;
+    const rawFolder = String(formData.get('folder') || 'products').toLowerCase();
+    const folderConfig: Record<string, { dir: string; prefix: string }> = {
+      founder: { dir: 'brand/founder', prefix: 'fundadora' },
+      hero: { dir: 'brand/hero', prefix: 'portada' },
+      instagram: { dir: 'brand/instagram', prefix: 'instagram' },
+      products: { dir: 'products', prefix: 'prenda' },
+    };
+    const targetFolder = folderConfig[rawFolder] || folderConfig.products;
+    const filename = `${targetFolder.prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${ext}`;
     const supabase = getSupabaseAdmin();
 
     // Local fallback when Supabase isn't configured yet
     if (!supabase) {
-      const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
+      const uploadsDir = path.join(process.cwd(), 'public', 'uploads', targetFolder.dir);
       if (!fs.existsSync(uploadsDir)) {
         fs.mkdirSync(uploadsDir, { recursive: true });
       }
       fs.writeFileSync(path.join(uploadsDir, filename), buffer);
-      return NextResponse.json({ success: true, url: `/uploads/${filename}` });
+      return NextResponse.json({ success: true, url: `/uploads/${targetFolder.dir}/${filename}` });
     }
 
-    const filePath = `products/${filename}`;
+    const filePath = `${targetFolder.dir}/${filename}`;
 
     // Try upload; if bucket doesn't exist yet, create it automatically
     let { error: uploadError } = await supabase.storage

@@ -68,7 +68,11 @@ export interface CarrierCheckpoint {
   tag?: string;
 }
 
-export type ShippingPaymentMode = 'prepaid' | 'por_pagar';
+export type ShippingPaymentMode =
+  | 'prepaid'
+  | 'por_pagar'
+  | 'pickup_concepcion'
+  | 'delivery_arauco';
 
 export interface Order {
   id: string;
@@ -161,4 +165,7 @@ export interface SiteTexts {
   instagramImages: string[];
   instagramImageLinks?: Record<string, string>;
   instagramPosts?: string[];
+  shippingPolicyText?: string;
+  returnsPolicyText?: string;
+  faqItems?: { q: string; a: string }[];
 }

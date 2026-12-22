@@ -31,6 +31,35 @@ export const ORDER_STATUS_RANK: Record<OrderStatus, number> = {
   rejected: -1,
 };
 
+export const VALID_SHIPPING_MODES: ShippingPaymentMode[] = [
+  'prepaid',
+  'por_pagar',
+  'pickup_concepcion',
+  'delivery_arauco',
+];
+
+export function normalizeShippingMode(mode: unknown): ShippingPaymentMode {
+  if (typeof mode === 'string' && (VALID_SHIPPING_MODES as string[]).includes(mode)) {
+    return mode as ShippingPaymentMode;
+  }
+  return 'prepaid';
+}
+
+export function getShippingModeLabel(mode?: ShippingPaymentMode, shippingCost?: number): string {
+  switch (mode) {
+    case 'por_pagar':
+      return 'Blue Express — Por pagar en destino';
+    case 'pickup_concepcion':
+      return 'Retiro Espacio Huellas Concepción (Castellón #396, 2° piso)';
+    case 'delivery_arauco':
+      return 'Delivery Gratuito — Ciudad de Arauco (fines de semana)';
+    default:
+      return shippingCost === 0
+        ? 'Blue Express — Envío gratis (compra desde $69.990)'
+        : 'Blue Express — Pago anticipado';
+  }
+}
+
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   pending: 'Pedido recibido (Pendiente de pago)',
   approved: 'Pago confirmado',
@@ -233,8 +262,7 @@ function rowToOrder(row: any): Order {
     items: row.items || [],
     subtotal: row.subtotal,
     shippingCost: row.shipping_cost,
-    shippingMode:
-      fallbackMeta.shippingMode === 'por_pagar' ? 'por_pagar' : 'prepaid',
+    shippingMode: normalizeShippingMode(fallbackMeta.shippingMode),
     discount: row.discount,
     total: row.total,
     customer: rawCustomer as Order['customer'],

@@ -107,13 +107,27 @@ function SuccessContent() {
 
                 <div>
                   <h4 className="text-[10px] uppercase tracking-[0.2em] text-black font-medium mb-1.5">
-                    Despacho Blue Express
+                    {order.shippingMode === 'pickup_concepcion'
+                      ? 'Retiro Espacio Huellas Concepción'
+                      : order.shippingMode === 'delivery_arauco'
+                      ? 'Delivery Arauco (Fines de semana)'
+                      : 'Despacho Blue Express'}
                   </h4>
                   <p>{order.customer.address} {order.customer.apartment ? `(${order.customer.apartment})` : ''}</p>
                   <p>{order.customer.commune}, {order.customer.region}</p>
                   {order.shippingMode === 'por_pagar' && (
                     <p className="mt-1.5 inline-block text-[10px] uppercase tracking-wider font-semibold bg-black text-white px-2 py-0.5">
                       Envío por pagar en destino
+                    </p>
+                  )}
+                  {order.shippingMode === 'pickup_concepcion' && (
+                    <p className="mt-1.5 inline-block text-[10px] uppercase tracking-wider font-semibold bg-black text-white px-2 py-0.5">
+                      Retiro gratis · Lun-Vie 11-19 / Sáb 11-16
+                    </p>
+                  )}
+                  {order.shippingMode === 'delivery_arauco' && (
+                    <p className="mt-1.5 inline-block text-[10px] uppercase tracking-wider font-semibold bg-black text-white px-2 py-0.5">
+                      Delivery gratuito fines de semana
                     </p>
                   )}
                 </div>

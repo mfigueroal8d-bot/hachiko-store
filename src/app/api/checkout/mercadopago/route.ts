@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getStoreProducts } from '@/lib/products-store';
-import { CHILE_REGIONS } from '@/data/chile-regions';
+import {
+  CHILE_REGIONS,
+  FREE_SHIPPING_THRESHOLD,
+  PICKUP_CONCEPCION_INFO,
+} from '@/data/chile-regions';
 import { createCheckoutPreference } from '@/lib/mercadopago';
-import { saveOrder } from '@/lib/orders';
+import { normalizeShippingMode, saveOrder } from '@/lib/orders';
 import { Order, CartItem, CustomerDetails, ShippingPaymentMode } from '@/types';
 import { validateRUT } from '@/lib/formatters';
 import { rateLimit } from '@/lib/security/rateLimit';
@@ -29,9 +33,7 @@ export async function POST(req: NextRequest) {
       quantity: number;
     }[];
     const rawDiscountCode = body.discountCode as string | undefined;
-    const rawShippingMode = body.shippingMode as string | undefined;
-    const shippingMode: ShippingPaymentMode =
-      rawShippingMode === 'por_pagar' ? 'por_pagar' : 'prepaid';
+    const shippingMode: ShippingPaymentMode = normalizeShippingMode(body.shippingMode);
 
     // 2. INPUT VALIDATION & SANITIZATION
     if (!rawItems || !Array.isArray(rawItems) || rawItems.length === 0) {
@@ -58,20 +60,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const isPickupConcepcion = shippingMode === 'pickup_concepcion';
+    const isDeliveryArauco = shippingMode === 'delivery_arauco';
+
     const customer: CustomerDetails = {
       firstName: sanitizeString(rawCustomer.firstName, 50),
       lastName: sanitizeString(rawCustomer.lastName, 50),
       email: sanitizedEmail,
       phone: sanitizedPhone,
       rut: sanitizeString(rawCustomer.rut, 20),
-      address: sanitizeString(rawCustomer.address, 120),
-      apartment: sanitizeString(rawCustomer.apartment || '', 40),
-      region: sanitizeString(rawCustomer.region, 80),
-      commune: sanitizeString(rawCustomer.commune, 60),
+      address: isPickupConcepcion
+        ? PICKUP_CONCEPCION_INFO.address
+        : sanitizeString(rawCustomer.address, 120),
+      apartment: isPickupConcepcion ? '' : sanitizeString(rawCustomer.apartment || '', 40),
+      region:
+        isPickupConcepcion || isDeliveryArauco
+          ? 'Región del Biobío'
+          : sanitizeString(rawCustomer.region, 80),
+      commune: isPickupConcepcion
+        ? 'Concepción'
+        : isDeliveryArauco
+        ? 'Arauco'
+        : sanitizeString(rawCustomer.commune, 60),
       notes: sanitizeString(rawCustomer.notes || '', 200),
     };
 
-    if (!customer.firstName || !customer.lastName || !customer.address) {
+    if (!customer.firstName || !customer.lastName || (!isPickupConcepcion && !customer.address)) {
       return NextResponse.json(
         { error: 'Por favor completa todos los campos de envío obligatorios.' },
         { status: 400 }
@@ -127,12 +141,20 @@ export async function POST(req: NextRequest) {
       subtotal += validItem.price * validItem.quantity;
     }
 
-    // 5. REGION & BLUEXPRESS SHIPPING COST CALCULATION
+    // 5. REGION, FREE SHIPPING (>= $69.990) & 4 OFFICIAL DELIVERY MODES
     const regionObj = CHILE_REGIONS.find(
       (r) => r.name === customer.region || r.id === customer.region
     );
+    const qualifiesFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
     const shippingCost =
-      shippingMode === 'por_pagar' ? 0 : regionObj ? regionObj.baseShippingCost : 3990;
+      shippingMode === 'por_pagar' ||
+      shippingMode === 'pickup_concepcion' ||
+      shippingMode === 'delivery_arauco' ||
+      qualifiesFreeShipping
+        ? 0
+        : regionObj
+        ? regionObj.baseShippingCost
+        : 4300;
 
     // 6. PROMO CODE DISCOUNT (HACHIKO10 -> 10% OFF)
     let discount = 0;
@@ -160,7 +182,16 @@ export async function POST(req: NextRequest) {
       customer,
       status: 'pending',
       paymentMethod: 'mercadopago',
-      trackingCarrier: 'Blue Express',
+      trackingCarrier:
+        shippingMode === 'pickup_concepcion'
+          ? 'Retiro Espacio Huellas Concepción'
+          : shippingMode === 'delivery_arauco'
+          ? 'Delivery Arauco'
+          : 'Blue Express',
+      pickupInstructions:
+        shippingMode === 'pickup_concepcion'
+          ? `${PICKUP_CONCEPCION_INFO.address} · ${PICKUP_CONCEPCION_INFO.hours}`
+          : undefined,
       statusHistory: [{ status: 'pending', at: nowIso }],
     };
 

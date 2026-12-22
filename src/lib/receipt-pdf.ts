@@ -431,13 +431,20 @@ export async function generateOrderReceiptPdf(order: Order): Promise<Buffer> {
     borderWidth: 0.8,
   });
 
-  page.drawText('DESPACHO · BLUE EXPRESS', {
-    x: rightCardX + 14,
-    y: cardBottomY + cardH - 18,
-    size: 7.5,
-    font: sansBold,
-    color: MUTED,
-  });
+  page.drawText(
+    order.shippingMode === 'pickup_concepcion'
+      ? 'RETIRO · ESPACIO HUELLAS CONCEPCIÓN'
+      : order.shippingMode === 'delivery_arauco'
+      ? 'DELIVERY · CIUDAD DE ARAUCO'
+      : 'DESPACHO · BLUE EXPRESS',
+    {
+      x: rightCardX + 14,
+      y: cardBottomY + cardH - 18,
+      size: 7.5,
+      font: sansBold,
+      color: MUTED,
+    }
+  );
 
   const addrLine = safePdfText(
     `${order.customer.address}${order.customer.apartment ? ` (${order.customer.apartment})` : ''}`
@@ -482,14 +489,37 @@ export async function generateOrderReceiptPdf(order: Order): Promise<Buffer> {
       font: sansBold,
       color: RED,
     });
-  } else {
-    page.drawText(safePdfText(`Modalidad: Envío pagado (${formatCLP(order.shippingCost)})`), {
+  } else if (order.shippingMode === 'pickup_concepcion') {
+    page.drawText(safePdfText('RETIRO GRATIS · LUN-VIE 11-19 / SÁB 11-16'), {
       x: rightCardX + 14,
       y: ry,
-      size: 8,
-      font: sans,
-      color: DARK_GRAY,
+      size: 7.5,
+      font: sansBold,
+      color: RED,
     });
+  } else if (order.shippingMode === 'delivery_arauco') {
+    page.drawText(safePdfText('DELIVERY GRATUITO · SOLO FINES DE SEMANA'), {
+      x: rightCardX + 14,
+      y: ry,
+      size: 7.5,
+      font: sansBold,
+      color: RED,
+    });
+  } else {
+    page.drawText(
+      safePdfText(
+        order.shippingCost === 0
+          ? 'Modalidad: Envío gratis (compra desde $69.990)'
+          : `Modalidad: Envío pagado (${formatCLP(order.shippingCost)})`
+      ),
+      {
+        x: rightCardX + 14,
+        y: ry,
+        size: 8,
+        font: sans,
+        color: DARK_GRAY,
+      }
+    );
   }
 
   if (order.trackingNumber) {
@@ -740,6 +770,12 @@ export async function generateOrderReceiptPdf(order: Order): Promise<Buffer> {
       bold: true,
       valueColor: RED,
     });
+  } else if (order.shippingMode === 'pickup_concepcion') {
+    drawSummaryRow('Retiro Espacio Huellas', 'Gratis', { bold: true });
+  } else if (order.shippingMode === 'delivery_arauco') {
+    drawSummaryRow('Delivery Arauco', 'Gratis', { bold: true });
+  } else if (order.shippingCost === 0) {
+    drawSummaryRow('Envío Blue Express', 'Gratis', { bold: true });
   } else {
     drawSummaryRow('Envío Blue Express', formatCLP(order.shippingCost));
   }

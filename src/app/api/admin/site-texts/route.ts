@@ -8,12 +8,32 @@ import { SiteTexts } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
+/** Preserves multiline formatting cleanly while stripping HTML/control chars. */
+function sanitizeMultilineText(input: unknown, maxLength = 8000): string {
+  if (typeof input !== 'string') return '';
+  return input
+    .replace(/\r\n/g, '\n')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/<[^>]*>/g, '')
+    .trim()
+    .slice(0, maxLength);
+}
+
+/** Respects intentionally edited/cleared strings instead of snapping back to defaults. */
+function pickEditableText(rawValue: unknown, fallback: string, maxLength: number): string {
+  if (rawValue === undefined) return fallback;
+  return sanitizeString(rawValue, maxLength);
+}
+
 export async function GET(req: NextRequest) {
   if (!isAdminRequest(req)) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }
   const texts = await getSiteTexts();
-  return NextResponse.json({ texts });
+  return NextResponse.json(
+    { texts },
+    { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } }
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -21,7 +41,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }
 
-  const limiter = rateLimit(req, 30, 60000);
+  const limiter = rateLimit(req, 40, 60000);
   if (!limiter.success) {
     return NextResponse.json({ error: 'Demasiadas solicitudes.' }, { status: 429 });
   }
@@ -29,41 +49,58 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const raw = (body?.texts || {}) as Partial<SiteTexts>;
+    const existing = await getSiteTexts();
 
     const cleanAnnouncements = Array.isArray(raw.announcements)
-      ? raw.announcements.map((a) => sanitizeString(a, 140)).filter(Boolean).slice(0, 10)
-      : DEFAULT_SITE_TEXTS.announcements;
+      ? raw.announcements.map((a) => sanitizeString(a, 160)).filter(Boolean).slice(0, 10)
+      : existing.announcements;
 
     const cleanMarquee = Array.isArray(raw.marqueeItems)
-      ? raw.marqueeItems.map((m) => sanitizeString(m, 140)).filter(Boolean).slice(0, 12)
-      : DEFAULT_SITE_TEXTS.marqueeItems;
+      ? raw.marqueeItems.map((m) => sanitizeString(m, 160)).filter(Boolean).slice(0, 12)
+      : existing.marqueeItems;
 
     const cleanWhatsapp =
-      sanitizeString(raw.whatsappNumber, 20).replace(/[^0-9]/g, '') ||
-      DEFAULT_SITE_TEXTS.whatsappNumber;
+      raw.whatsappNumber !== undefined
+        ? sanitizeString(raw.whatsappNumber, 20).replace(/[^0-9]/g, '') ||
+          DEFAULT_SITE_TEXTS.whatsappNumber
+        : existing.whatsappNumber;
 
     const cleanInstagram =
-      sanitizeUrl(raw.instagramUrl, 300) || DEFAULT_SITE_TEXTS.instagramUrl;
+      raw.instagramUrl !== undefined
+        ? sanitizeUrl(raw.instagramUrl, 300) || DEFAULT_SITE_TEXTS.instagramUrl
+        : existing.instagramUrl;
 
-    const cleanContactEmail =
-      sanitizeString(raw.contactEmail, 120) || DEFAULT_SITE_TEXTS.contactEmail;
+    const cleanHeroImage =
+      raw.heroImageUrl !== undefined
+        ? raw.heroImageUrl
+          ? sanitizeUrl(raw.heroImageUrl, 600)
+          : ''
+        : existing.heroImageUrl;
 
-    const cleanInstagramHandle =
-      sanitizeString(raw.instagramHandle, 60) || DEFAULT_SITE_TEXTS.instagramHandle;
+    const cleanStoryImage =
+      raw.storyImageUrl !== undefined
+        ? raw.storyImageUrl
+          ? sanitizeUrl(raw.storyImageUrl, 600)
+          : ''
+        : existing.storyImageUrl;
 
-    const cleanHeroImage = raw.heroImageUrl ? sanitizeUrl(raw.heroImageUrl, 600) : '';
-    const cleanStoryImage = raw.storyImageUrl ? sanitizeUrl(raw.storyImageUrl, 600) : '';
-
-    const cleanInstagramFeedUrl = sanitizeInstagramFeedUrl(raw.instagramFeedUrl);
+    const cleanInstagramFeedUrl =
+      raw.instagramFeedUrl !== undefined
+        ? sanitizeInstagramFeedUrl(raw.instagramFeedUrl)
+        : existing.instagramFeedUrl || '';
 
     const cleanInstagramImages = Array.isArray(raw.instagramImages)
       ? raw.instagramImages.map((u) => sanitizeUrl(u, 600)).filter(Boolean).slice(0, 8)
-      : [];
+      : existing.instagramImages || [];
 
     const cleanInstagramImageLinks: Record<string, string> = {};
-    if (raw.instagramImageLinks && typeof raw.instagramImageLinks === 'object') {
+    const sourceLinks =
+      raw.instagramImageLinks !== undefined
+        ? raw.instagramImageLinks
+        : existing.instagramImageLinks;
+    if (sourceLinks && typeof sourceLinks === 'object') {
       for (const imgUrl of cleanInstagramImages) {
-        const rawLink = (raw.instagramImageLinks as Record<string, unknown>)[imgUrl];
+        const rawLink = (sourceLinks as Record<string, unknown>)[imgUrl];
         if (typeof rawLink === 'string' && rawLink.trim()) {
           const parsedPost = parseInstagramPostUrl(rawLink);
           const safeLink = parsedPost?.canonicalUrl || sanitizeUrl(rawLink, 400);
@@ -80,59 +117,78 @@ export async function POST(req: NextRequest) {
               .filter(Boolean)
           )
         ).slice(0, 8)
-      : [];
+      : existing.instagramPosts || [];
+
+    const cleanShippingPolicy =
+      raw.shippingPolicyText !== undefined
+        ? sanitizeMultilineText(raw.shippingPolicyText, 12000)
+        : existing.shippingPolicyText || DEFAULT_SITE_TEXTS.shippingPolicyText;
+
+    const cleanReturnsPolicy =
+      raw.returnsPolicyText !== undefined
+        ? sanitizeMultilineText(raw.returnsPolicyText, 12000)
+        : existing.returnsPolicyText || DEFAULT_SITE_TEXTS.returnsPolicyText;
+
+    const cleanFaqItems = Array.isArray(raw.faqItems)
+      ? raw.faqItems
+          .map((item) => ({
+            q: sanitizeString(item?.q, 220),
+            a: sanitizeMultilineText(item?.a, 1500),
+          }))
+          .filter((item) => item.q && item.a)
+          .slice(0, 20)
+      : existing.faqItems || DEFAULT_SITE_TEXTS.faqItems;
 
     const sanitized: SiteTexts = {
-      announcements:
-        cleanAnnouncements.length > 0 ? cleanAnnouncements : DEFAULT_SITE_TEXTS.announcements,
-      heroTag: sanitizeString(raw.heroTag, 100) || DEFAULT_SITE_TEXTS.heroTag,
-      heroTitleLine1: sanitizeString(raw.heroTitleLine1, 80) || DEFAULT_SITE_TEXTS.heroTitleLine1,
-      heroTitleLine2: sanitizeString(raw.heroTitleLine2, 80) || DEFAULT_SITE_TEXTS.heroTitleLine2,
-      heroSubtitle: sanitizeString(raw.heroSubtitle, 400) || DEFAULT_SITE_TEXTS.heroSubtitle,
-      heroPrimaryCta: sanitizeString(raw.heroPrimaryCta, 50) || DEFAULT_SITE_TEXTS.heroPrimaryCta,
-      heroSecondaryCta:
-        sanitizeString(raw.heroSecondaryCta, 50) || DEFAULT_SITE_TEXTS.heroSecondaryCta,
+      announcements: cleanAnnouncements,
+      heroTag: pickEditableText(raw.heroTag, existing.heroTag, 120),
+      heroTitleLine1: pickEditableText(raw.heroTitleLine1, existing.heroTitleLine1, 100),
+      heroTitleLine2: pickEditableText(raw.heroTitleLine2, existing.heroTitleLine2, 100),
+      heroSubtitle: pickEditableText(raw.heroSubtitle, existing.heroSubtitle, 500),
+      heroPrimaryCta: pickEditableText(raw.heroPrimaryCta, existing.heroPrimaryCta, 60),
+      heroSecondaryCta: pickEditableText(raw.heroSecondaryCta, existing.heroSecondaryCta, 60),
       heroImageUrl: cleanHeroImage,
-      marqueeItems: cleanMarquee.length > 0 ? cleanMarquee : DEFAULT_SITE_TEXTS.marqueeItems,
-      catalogTag: sanitizeString(raw.catalogTag, 60) || DEFAULT_SITE_TEXTS.catalogTag,
-      catalogTitle: sanitizeString(raw.catalogTitle, 100) || DEFAULT_SITE_TEXTS.catalogTitle,
-      catalogSubtitle:
-        sanitizeString(raw.catalogSubtitle, 300) || DEFAULT_SITE_TEXTS.catalogSubtitle,
-      storySubtitle:
-        sanitizeString(raw.storySubtitle, 80) || DEFAULT_SITE_TEXTS.storySubtitle,
-      storyTitleLine1:
-        sanitizeString(raw.storyTitleLine1, 80) || DEFAULT_SITE_TEXTS.storyTitleLine1,
-      storyTitleLine2:
-        sanitizeString(raw.storyTitleLine2, 100) || DEFAULT_SITE_TEXTS.storyTitleLine2,
+      marqueeItems: cleanMarquee,
+      catalogTag: pickEditableText(raw.catalogTag, existing.catalogTag, 80),
+      catalogTitle: pickEditableText(raw.catalogTitle, existing.catalogTitle, 120),
+      catalogSubtitle: pickEditableText(raw.catalogSubtitle, existing.catalogSubtitle, 400),
+      storySubtitle: pickEditableText(raw.storySubtitle, existing.storySubtitle, 100),
+      storyTitleLine1: pickEditableText(raw.storyTitleLine1, existing.storyTitleLine1, 100),
+      storyTitleLine2: pickEditableText(raw.storyTitleLine2, existing.storyTitleLine2, 120),
       storyParagraph:
-        sanitizeString(raw.storyParagraph, 1200) || DEFAULT_SITE_TEXTS.storyParagraph,
+        raw.storyParagraph !== undefined
+          ? sanitizeMultilineText(raw.storyParagraph, 2000)
+          : existing.storyParagraph,
       storyParagraph2:
-        sanitizeString(raw.storyParagraph2, 1200) ?? DEFAULT_SITE_TEXTS.storyParagraph2,
-      storyPhotoCaption:
-        sanitizeString(raw.storyPhotoCaption, 200) || DEFAULT_SITE_TEXTS.storyPhotoCaption,
-      storySignature:
-        sanitizeString(raw.storySignature, 120) || DEFAULT_SITE_TEXTS.storySignature,
+        raw.storyParagraph2 !== undefined
+          ? sanitizeMultilineText(raw.storyParagraph2, 2000)
+          : existing.storyParagraph2,
+      storyPhotoCaption: pickEditableText(raw.storyPhotoCaption, existing.storyPhotoCaption, 220),
+      storySignature: pickEditableText(raw.storySignature, existing.storySignature, 140),
       storyImageUrl: cleanStoryImage,
-      promoTitle: sanitizeString(raw.promoTitle, 120) || DEFAULT_SITE_TEXTS.promoTitle,
-      promoSubtitle: sanitizeString(raw.promoSubtitle, 300) || DEFAULT_SITE_TEXTS.promoSubtitle,
-      promoButtonText:
-        sanitizeString(raw.promoButtonText, 50) || DEFAULT_SITE_TEXTS.promoButtonText,
-      promoDismissText:
-        sanitizeString(raw.promoDismissText, 80) || DEFAULT_SITE_TEXTS.promoDismissText,
-      footerDescription:
-        sanitizeString(raw.footerDescription, 250) || DEFAULT_SITE_TEXTS.footerDescription,
+      promoTitle: pickEditableText(raw.promoTitle, existing.promoTitle, 140),
+      promoSubtitle: pickEditableText(raw.promoSubtitle, existing.promoSubtitle, 400),
+      promoButtonText: pickEditableText(raw.promoButtonText, existing.promoButtonText, 60),
+      promoDismissText: pickEditableText(raw.promoDismissText, existing.promoDismissText, 100),
+      footerDescription: pickEditableText(raw.footerDescription, existing.footerDescription, 300),
       whatsappNumber: cleanWhatsapp,
-      contactEmail: cleanContactEmail,
-      instagramHandle: cleanInstagramHandle,
+      contactEmail: pickEditableText(raw.contactEmail, existing.contactEmail, 140),
+      instagramHandle: pickEditableText(raw.instagramHandle, existing.instagramHandle, 80),
       instagramUrl: cleanInstagram,
       instagramFeedUrl: cleanInstagramFeedUrl,
       instagramImages: cleanInstagramImages,
       instagramImageLinks: cleanInstagramImageLinks,
       instagramPosts: cleanInstagramPosts,
+      shippingPolicyText: cleanShippingPolicy,
+      returnsPolicyText: cleanReturnsPolicy,
+      faqItems: cleanFaqItems,
     };
 
     const saved = await saveSiteTexts(sanitized);
-    return NextResponse.json({ success: true, texts: saved });
+    return NextResponse.json(
+      { success: true, texts: saved },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err: any) {
     console.error('Error saving site texts:', err);
     return NextResponse.json(

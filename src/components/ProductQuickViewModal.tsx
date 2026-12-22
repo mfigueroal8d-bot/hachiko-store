@@ -455,10 +455,15 @@ export function ProductQuickViewModal() {
                     {activeTab === 'envios' && (
                       <div className="space-y-1.5">
                         <p>
-                          Envíos a todo Chile mediante <strong>Blue Express</strong> (puedes pagar el envío al comprar o elegir <strong>Envío por pagar en destino</strong>).
+                          <strong>Confección y preparación:</strong> 1 a 3 días hábiles (mismo día si está en stock).
+                        </p>
+                        <p>
+                          <strong>Blue Express:</strong> Biobío $3.100 · Santiago y zona centro $4.300 · Zonas extremas $5.200 · <strong>Envío gratis desde $69.990</strong> o Pago a destino.
+                        </p>
+                        <p>
+                          <strong>Retiro gratis:</strong> Espacio Huellas Concepción (Castellón #396, 2° piso) · <strong>Delivery gratis Arauco</strong> (fines de semana).
                         </p>
                         <p>Pago seguro con Mercado Pago.</p>
-                        <p>Cambios y devoluciones disponibles según nuestra política oficial.</p>
                       </div>
                     )}
 
@@ -969,12 +974,13 @@ export function ProductQuickViewModal() {
                   <th className="py-2.5 pl-3 font-medium">Cadera (cm)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-surface-100 text-surface-700 font-light">
-                <tr><td className="py-2.5 pr-3 font-medium text-black">XS (34)</td><td className="py-2.5 px-3">80 – 84</td><td className="py-2.5 px-3">60 – 64</td><td className="py-2.5 pl-3">88 – 92</td></tr>
-                <tr><td className="py-2.5 pr-3 font-medium text-black">S (36)</td><td className="py-2.5 px-3">85 – 89</td><td className="py-2.5 px-3">65 – 69</td><td className="py-2.5 pl-3">93 – 97</td></tr>
-                <tr><td className="py-2.5 pr-3 font-medium text-black">M (38)</td><td className="py-2.5 px-3">90 – 95</td><td className="py-2.5 px-3">70 – 75</td><td className="py-2.5 pl-3">98 – 103</td></tr>
-                <tr><td className="py-2.5 pr-3 font-medium text-black">L (40)</td><td className="py-2.5 px-3">96 – 102</td><td className="py-2.5 px-3">76 – 82</td><td className="py-2.5 pl-3">104 – 110</td></tr>
-                <tr><td className="py-2.5 pr-3 font-medium text-black">XL (42)</td><td className="py-2.5 px-3">103 – 110</td><td className="py-2.5 px-3">83 – 90</td><td className="py-2.5 pl-3">111 – 118</td></tr>
+              <tbody className="divide-y divide-surface-100 text-black">
+                <tr><td className="py-2.5 pr-3 font-semibold text-black">XS (34/36)</td><td className="py-2.5 px-3">80 – 84</td><td className="py-2.5 px-3">60 – 64</td><td className="py-2.5 pl-3">88 – 92</td></tr>
+                <tr><td className="py-2.5 pr-3 font-semibold text-black">S (36/38)</td><td className="py-2.5 px-3">85 – 89</td><td className="py-2.5 px-3">65 – 69</td><td className="py-2.5 pl-3">93 – 97</td></tr>
+                <tr><td className="py-2.5 pr-3 font-semibold text-black">M (38/40)</td><td className="py-2.5 px-3">90 – 95</td><td className="py-2.5 px-3">70 – 75</td><td className="py-2.5 pl-3">98 – 103</td></tr>
+                <tr><td className="py-2.5 pr-3 font-semibold text-black">L (40/42)</td><td className="py-2.5 px-3">96 – 102</td><td className="py-2.5 px-3">76 – 82</td><td className="py-2.5 pl-3">104 – 110</td></tr>
+                <tr><td className="py-2.5 pr-3 font-semibold text-black">XL (42/44)</td><td className="py-2.5 px-3">103 – 110</td><td className="py-2.5 px-3">83 – 90</td><td className="py-2.5 pl-3">111 – 118</td></tr>
+                <tr><td className="py-2.5 pr-3 font-semibold text-black">XXL (44/46)</td><td className="py-2.5 px-3">111 – 118</td><td className="py-2.5 px-3">91 – 98</td><td className="py-2.5 pl-3">119 – 126</td></tr>
               </tbody>
             </table>
 

@@ -59,6 +59,10 @@ export default function AdminPage() {
   const defaultSiteTexts = useSiteTexts();
   const refreshGlobalSiteTexts = useRefreshSiteTexts();
   const [siteTextsForm, setSiteTextsForm] = useState<SiteTexts>(defaultSiteTexts);
+  const siteTextsFormRef = useRef<SiteTexts>(defaultSiteTexts);
+  useEffect(() => {
+    siteTextsFormRef.current = siteTextsForm;
+  }, [siteTextsForm]);
   const [newInstagramPostUrl, setNewInstagramPostUrl] = useState('');
   const [instagramPostError, setInstagramPostError] = useState<string | null>(null);
   const [isSavingTexts, setIsSavingTexts] = useState(false);
@@ -195,12 +199,15 @@ export default function AdminPage() {
       .finally(() => setIsProductsLoading(false));
   }, []);
 
-  // Fetch site texts
+  // Fetch site texts (no-store + cache bust so Daniela always edits the freshest copy)
   const fetchSiteTexts = useCallback(() => {
-    fetch('/api/admin/site-texts')
+    fetch(`/api/admin/site-texts?t=${Date.now()}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.texts) setSiteTextsForm(data.texts);
+        if (data?.texts) {
+          siteTextsFormRef.current = data.texts;
+          setSiteTextsForm(data.texts);
+        }
       })
       .catch(console.error);
   }, []);
@@ -286,8 +293,9 @@ export default function AdminPage() {
       });
       const data = await res.json();
       if (res.ok && data.texts) {
+        siteTextsFormRef.current = data.texts;
         setSiteTextsForm(data.texts);
-        refreshGlobalSiteTexts();
+        refreshGlobalSiteTexts(data.texts);
         setTextsFeedback({ text: successMessage });
         setTimeout(() => setTextsFeedback(null), 5000);
         return true;
@@ -310,6 +318,12 @@ export default function AdminPage() {
     if (!files || files.length === 0) return;
     setIsUploadingSiteAsset(targetField);
     setTextsFeedback(null);
+    const uploadFolder =
+      targetField === 'storyImageUrl'
+        ? 'founder'
+        : targetField === 'heroImageUrl'
+        ? 'hero'
+        : 'instagram';
     try {
       const uploaded: string[] = [];
       const errors: string[] = [];
@@ -318,6 +332,7 @@ export default function AdminPage() {
         const preparedFile = await optimizeImageFile(files[i]);
         const formData = new FormData();
         formData.append('file', preparedFile);
+        formData.append('folder', uploadFolder);
         const res = await fetch('/api/admin/upload', { method: 'POST', body: formData });
         const data = await res.json();
         if (res.ok && data.url) {
@@ -333,23 +348,25 @@ export default function AdminPage() {
       }
 
       if (uploaded.length > 0) {
+        const latest = siteTextsFormRef.current;
         const nextTexts: SiteTexts =
           targetField === 'instagramImages'
             ? {
-                ...siteTextsForm,
-                instagramImages: [...(siteTextsForm.instagramImages || []), ...uploaded].slice(0, 8),
+                ...latest,
+                instagramImages: [...(latest.instagramImages || []), ...uploaded].slice(0, 8),
               }
             : {
-                ...siteTextsForm,
+                ...latest,
                 [targetField]: uploaded[0],
               };
 
+        siteTextsFormRef.current = nextTexts;
         setSiteTextsForm(nextTexts);
         const label =
           targetField === 'heroImageUrl'
-            ? 'Foto de portada subida y publicada en vivo en la tienda.'
+            ? 'Foto de portada subida y publicada en vivo en la tienda (carpeta independiente).'
             : targetField === 'storyImageUrl'
-            ? 'Foto de la fundadora subida y publicada en vivo en la tienda.'
+            ? 'Foto de la fundadora subida y publicada en vivo en /nosotros (aislada del catálogo).'
             : `${uploaded.length} foto${uploaded.length !== 1 ? 's' : ''} de Instagram subida${uploaded.length !== 1 ? 's' : ''} y publicada${uploaded.length !== 1 ? 's' : ''} en vivo.`;
         await persistSiteTexts(nextTexts, label);
       }
@@ -362,7 +379,8 @@ export default function AdminPage() {
   };
 
   const handleRemoveSiteImage = async (targetField: 'heroImageUrl' | 'storyImageUrl') => {
-    const nextTexts: SiteTexts = { ...siteTextsForm, [targetField]: '' };
+    const nextTexts: SiteTexts = { ...siteTextsFormRef.current, [targetField]: '' };
+    siteTextsFormRef.current = nextTexts;
     setSiteTextsForm(nextTexts);
     await persistSiteTexts(
       nextTexts,
@@ -382,7 +400,8 @@ export default function AdminPage() {
       return;
     }
 
-    const current = siteTextsForm.instagramPosts || [];
+    const latest = siteTextsFormRef.current;
+    const current = latest.instagramPosts || [];
     if (current.includes(parsed.canonicalUrl)) {
       setInstagramPostError('Este enlace ya está agregado.');
       return;
@@ -393,29 +412,34 @@ export default function AdminPage() {
     }
 
     const nextTexts: SiteTexts = {
-      ...siteTextsForm,
+      ...latest,
       instagramPosts: [...current, parsed.canonicalUrl],
     };
+    siteTextsFormRef.current = nextTexts;
     setSiteTextsForm(nextTexts);
     setNewInstagramPostUrl('');
     await persistSiteTexts(nextTexts, 'Post de Instagram conectado y publicado en vivo.');
   };
 
   const handleMoveInstagramPost = async (index: number, direction: -1 | 1) => {
-    const list = [...(siteTextsForm.instagramPosts || [])];
+    const latest = siteTextsFormRef.current;
+    const list = [...(latest.instagramPosts || [])];
     const targetIdx = index + direction;
     if (targetIdx < 0 || targetIdx >= list.length) return;
     [list[index], list[targetIdx]] = [list[targetIdx], list[index]];
-    const nextTexts: SiteTexts = { ...siteTextsForm, instagramPosts: list };
+    const nextTexts: SiteTexts = { ...latest, instagramPosts: list };
+    siteTextsFormRef.current = nextTexts;
     setSiteTextsForm(nextTexts);
     await persistSiteTexts(nextTexts, 'Orden de los posts de Instagram actualizado en vivo.');
   };
 
   const handleRemoveInstagramPost = async (postUrl: string) => {
+    const latest = siteTextsFormRef.current;
     const nextTexts: SiteTexts = {
-      ...siteTextsForm,
-      instagramPosts: (siteTextsForm.instagramPosts || []).filter((u) => u !== postUrl),
+      ...latest,
+      instagramPosts: (latest.instagramPosts || []).filter((u) => u !== postUrl),
     };
+    siteTextsFormRef.current = nextTexts;
     setSiteTextsForm(nextTexts);
     await persistSiteTexts(nextTexts, 'Post de Instagram quitado y actualizado en vivo.');
   };
@@ -492,8 +516,14 @@ export default function AdminPage() {
       case 'approved':
         return { status: 'in_process', label: 'En preparación' };
       case 'in_process':
-        return { status: 'ready_to_ship', label: 'Listo p/ envío' };
+        return { status: 'ready_to_ship', label: 'Listo p/ entrega' };
       case 'ready_to_ship':
+        if (order.shippingMode === 'pickup_concepcion') {
+          return { status: 'ready_for_pickup', label: 'Listo en Espacio Huellas' };
+        }
+        if (order.shippingMode === 'delivery_arauco') {
+          return { status: 'out_for_delivery', label: 'En reparto Arauco' };
+        }
         return { status: 'shipped', label: 'Enviar (Blue Express)', requiresManualTracking: true };
       case 'shipped':
         return { status: 'out_for_delivery', label: 'En reparto hoy' };
@@ -505,9 +535,11 @@ export default function AdminPage() {
     }
   };
 
-  // Update order status (enforces manual Blue Express tracking modal for 'shipped')
+  // Update order status (enforces manual Blue Express tracking modal for 'shipped' on Blue Express orders)
   const handleOrderStatusChange = async (order: Order, newStatus: Order['status']) => {
-    if (newStatus === 'shipped' && !order.trackingNumber?.trim()) {
+    const isBlueExpress =
+      !order.shippingMode || order.shippingMode === 'prepaid' || order.shippingMode === 'por_pagar';
+    if (newStatus === 'shipped' && isBlueExpress && !order.trackingNumber?.trim()) {
       handleOpenTrackingModal(order, 'shipped');
       return;
     }
@@ -583,14 +615,26 @@ export default function AdminPage() {
   const handleOpenTrackingModal = (order: Order, forcedStatus?: Order['status']) => {
     setTrackingModalError(null);
     setTrackingModalOrder(order);
+    const defaultStatus: Order['status'] =
+      order.shippingMode === 'pickup_concepcion'
+        ? 'ready_for_pickup'
+        : order.shippingMode === 'delivery_arauco'
+        ? 'out_for_delivery'
+        : 'shipped';
     setTrackingForm({
       status:
         forcedStatus ||
         (order.status === 'approved' || order.status === 'in_process' || order.status === 'ready_to_ship'
-          ? 'shipped'
+          ? defaultStatus
           : order.status),
       trackingNumber: order.trackingNumber || '',
-      trackingCarrier: 'Blue Express',
+      trackingCarrier:
+        order.trackingCarrier ||
+        (order.shippingMode === 'pickup_concepcion'
+          ? 'Retiro Espacio Huellas Concepción'
+          : order.shippingMode === 'delivery_arauco'
+          ? 'Delivery Arauco'
+          : 'Blue Express'),
       trackingUrl: order.trackingUrl || '',
       pickupInstructions: order.pickupInstructions || '',
       notifyCustomer: true,
@@ -621,7 +665,11 @@ export default function AdminPage() {
     if (!trackingModalOrder) return;
     setTrackingModalError(null);
 
-    if (trackingForm.status === 'shipped' && !trackingForm.trackingNumber.trim()) {
+    const isBlueExpressOrder =
+      !trackingModalOrder.shippingMode ||
+      trackingModalOrder.shippingMode === 'prepaid' ||
+      trackingModalOrder.shippingMode === 'por_pagar';
+    if (trackingForm.status === 'shipped' && isBlueExpressOrder && !trackingForm.trackingNumber.trim()) {
       setTrackingModalError(
         'Debes ingresar el número de seguimiento manual de Blue Express para marcar como Enviado.'
       );
@@ -730,6 +778,7 @@ export default function AdminPage() {
         const preparedFile = await optimizeImageFile(files[i]);
         const formData = new FormData();
         formData.append('file', preparedFile);
+        formData.append('folder', 'products');
         const res = await fetch('/api/admin/upload', {
           method: 'POST',
           body: formData,
@@ -931,17 +980,19 @@ export default function AdminPage() {
     setIsSavingTexts(true);
     setTextsFeedback(null);
     try {
+      const payload = siteTextsFormRef.current;
       const res = await fetch('/api/admin/site-texts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ texts: siteTextsForm }),
+        body: JSON.stringify({ texts: payload }),
       });
       const data = await res.json();
       if (res.ok && data.texts) {
+        siteTextsFormRef.current = data.texts;
         setSiteTextsForm(data.texts);
-        refreshGlobalSiteTexts();
-        setTextsFeedback({ text: 'Textos guardados y publicados en la tienda.' });
-        setTimeout(() => setTextsFeedback(null), 4000);
+        refreshGlobalSiteTexts(data.texts);
+        setTextsFeedback({ text: 'Textos guardados y publicados en vivo en toda la tienda.' });
+        setTimeout(() => setTextsFeedback(null), 5000);
       } else {
         setTextsFeedback({ text: data.error || 'Error al guardar textos', isError: true });
       }
@@ -959,8 +1010,9 @@ export default function AdminPage() {
       const res = await fetch('/api/admin/site-texts', { method: 'DELETE' });
       const data = await res.json();
       if (res.ok && data.texts) {
+        siteTextsFormRef.current = data.texts;
         setSiteTextsForm(data.texts);
-        refreshGlobalSiteTexts();
+        refreshGlobalSiteTexts(data.texts);
         setTextsFeedback({ text: 'Textos restaurados a valores originales.' });
         setTimeout(() => setTextsFeedback(null), 4000);
       }
@@ -1538,7 +1590,7 @@ export default function AdminPage() {
                       <th className="p-3.5">N° Orden</th>
                       <th className="p-3.5">Fecha</th>
                       <th className="p-3.5">Clienta & RUT</th>
-                      <th className="p-3.5">Blue Express (Chile)</th>
+                      <th className="p-3.5">Entrega / Destino</th>
                       <th className="p-3.5">Prendas</th>
                       <th className="p-3.5">Total</th>
                       <th className="p-3.5">Estado & Seguimiento</th>
@@ -1572,9 +1624,25 @@ export default function AdminPage() {
                           <div className="text-[10px] text-surface-400">{order.customer.region}</div>
                           {order.shippingMode === 'por_pagar' && (
                             <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[9px] font-bold uppercase tracking-wider">
-                              Envío por pagar
+                              Blue Express · Por pagar
                             </span>
                           )}
+                          {order.shippingMode === 'pickup_concepcion' && (
+                            <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-black text-white text-[9px] font-bold uppercase tracking-wider">
+                              Retiro Espacio Huellas
+                            </span>
+                          )}
+                          {order.shippingMode === 'delivery_arauco' && (
+                            <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-black text-white text-[9px] font-bold uppercase tracking-wider">
+                              Delivery Arauco (Fin de sem.)
+                            </span>
+                          )}
+                          {(!order.shippingMode || order.shippingMode === 'prepaid') &&
+                            order.shippingCost === 0 && (
+                              <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-surface-100 text-black border border-surface-300 text-[9px] font-bold uppercase tracking-wider">
+                                Blue Express · Envío gratis
+                              </span>
+                            )}
                         </td>
                         <td className="p-3.5">
                           <div className="space-y-1 max-w-xs">
@@ -1873,15 +1941,15 @@ export default function AdminPage() {
                 )}
               </div>
               {siteTextsForm.heroImageUrl && (
-                <div className="relative w-full max-w-md aspect-[16/9] bg-surface-100 border border-surface-200 rounded-xl overflow-hidden shadow-sm">
+                <div className="relative w-full max-w-md aspect-[16/9] bg-black border border-surface-200 rounded-xl overflow-hidden shadow-sm">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={siteTextsForm.heroImageUrl}
                     alt="Vista previa portada"
-                    className="w-full h-full object-cover object-center"
+                    className="w-full h-full object-contain object-center"
                   />
                   <span className="absolute bottom-2 left-2 bg-black/80 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
-                    Portada activa en vivo
+                    Portada completa activa en vivo
                   </span>
                 </div>
               )}
@@ -2079,10 +2147,10 @@ export default function AdminPage() {
                   </div>
                   <div className="space-y-1.5 pt-1">
                     <span className="inline-block bg-black text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
-                      Foto activa en Inicio y /nosotros
+                      Foto exclusiva de la fundadora (/nosotros)
                     </span>
                     <p className="text-[11px] text-surface-600 leading-relaxed">
-                      Esta foto se muestra junto a &ldquo;Nuestra historia&rdquo; en la portada y en la página Nosotros.
+                      Guardada en su propia carpeta independiente. Solo aparece en &ldquo;Nuestra historia&rdquo; (/nosotros) y nunca se mezcla con prendas ni con la portada.
                     </p>
                   </div>
                 </div>
@@ -2309,6 +2377,117 @@ export default function AdminPage() {
                   Aún no hay enlaces agregados. Pega hasta 8 URLs de posts o reels de Instagram para mostrarlos en orden en la tienda.
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* 7. Políticas de Envío y Entrega */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
+            <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
+              7. Políticas de Envío y Entrega (/envios-y-pagos)
+            </h3>
+            <p className="text-[11px] text-surface-600 leading-relaxed">
+              Edita libremente el texto oficial de despachos, retiro en Espacio Huellas Concepción, delivery en Arauco y garantía de envío. Usa líneas en blanco para separar párrafos y guiones (-) para listas.
+            </p>
+            <textarea
+              rows={12}
+              value={siteTextsForm.shippingPolicyText || ''}
+              onChange={(e) =>
+                setSiteTextsForm({ ...siteTextsForm, shippingPolicyText: e.target.value })
+              }
+              className="w-full px-3.5 py-3 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black leading-relaxed text-black"
+            />
+          </div>
+
+          {/* 8. Políticas de Cambios y Devoluciones */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
+            <h3 className="text-sm font-serif font-bold text-black border-b border-surface-100 pb-2">
+              8. Políticas de Cambios y Devoluciones (/cambios-y-devoluciones)
+            </h3>
+            <p className="text-[11px] text-surface-600 leading-relaxed">
+              Edita el texto oficial de cambios, condiciones de prendas, lencería, ofertas, devoluciones y garantía legal. Los cambios se ven inmediatamente en la web al guardar.
+            </p>
+            <textarea
+              rows={14}
+              value={siteTextsForm.returnsPolicyText || ''}
+              onChange={(e) =>
+                setSiteTextsForm({ ...siteTextsForm, returnsPolicyText: e.target.value })
+              }
+              className="w-full px-3.5 py-3 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black leading-relaxed text-black"
+            />
+          </div>
+
+          {/* 9. Preguntas Frecuentes (/ayuda) */}
+          <div className="bg-white p-6 rounded-2xl border border-surface-200 shadow-sm space-y-4 text-xs">
+            <div className="flex items-center justify-between gap-3 border-b border-surface-100 pb-2">
+              <h3 className="text-sm font-serif font-bold text-black">
+                9. Preguntas Frecuentes (/ayuda)
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setSiteTextsForm({
+                    ...siteTextsForm,
+                    faqItems: [
+                      ...(siteTextsForm.faqItems || []),
+                      { q: 'Nueva pregunta frecuente', a: 'Escribe aquí la respuesta.' },
+                    ],
+                  })
+                }
+                className="px-3 py-1.5 bg-black hover:bg-red-600 text-white rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Agregar pregunta</span>
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {(siteTextsForm.faqItems || []).map((faq, idx) => (
+                <div
+                  key={idx}
+                  className="p-4 bg-surface-50 border border-surface-200 rounded-xl space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-black">
+                      Pregunta #{idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSiteTextsForm({
+                          ...siteTextsForm,
+                          faqItems: (siteTextsForm.faqItems || []).filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="text-surface-500 hover:text-red-600 transition p-1"
+                      title="Eliminar pregunta"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Pregunta"
+                    value={faq.q}
+                    onChange={(e) => {
+                      const next = [...(siteTextsForm.faqItems || [])];
+                      next[idx] = { ...next[idx], q: e.target.value };
+                      setSiteTextsForm({ ...siteTextsForm, faqItems: next });
+                    }}
+                    className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:outline-none focus:border-black font-semibold text-black"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Respuesta"
+                    value={faq.a}
+                    onChange={(e) => {
+                      const next = [...(siteTextsForm.faqItems || [])];
+                      next[idx] = { ...next[idx], a: e.target.value };
+                      setSiteTextsForm({ ...siteTextsForm, faqItems: next });
+                    }}
+                    className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:outline-none focus:border-black text-black"
+                  />
+                </div>
+              ))}
             </div>
           </div>
 
@@ -2743,11 +2922,16 @@ export default function AdminPage() {
 
               {/* Sizes selection */}
               <div>
-                <label className="block font-bold text-black uppercase tracking-wider mb-1.5">
-                  Tallas Disponibles
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                  <label className="block font-bold text-black uppercase tracking-wider">
+                    Tallas Disponibles
+                  </label>
+                  <span className="text-[10px] text-surface-600">
+                    XS 34/36 · S 36/38 · M 38/40 · L 40/42 · XL 42/44 · XXL 44/46
+                  </span>
+                </div>
                 <div className="flex gap-2 flex-wrap">
-                  {['Única', 'XS', 'S', 'M', 'L', 'XL', '35', '36', '37', '38', '39', '40'].map((sz) => {
+                  {['Única', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '34', '36', '38', '40', '42', '44', '46'].map((sz) => {
                     const isSelected = productForm.sizes.includes(sz);
                     return (
                       <button
