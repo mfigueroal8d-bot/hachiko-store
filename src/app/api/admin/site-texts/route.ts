@@ -119,6 +119,21 @@ export async function POST(req: NextRequest) {
         ).slice(0, 8)
       : existing.instagramPosts || [];
 
+    const cleanInstagramPostVideos: Record<string, string> = {};
+    const sourcePostVideos =
+      raw.instagramPostVideos !== undefined
+        ? raw.instagramPostVideos
+        : existing.instagramPostVideos;
+    if (sourcePostVideos && typeof sourcePostVideos === 'object') {
+      for (const postUrl of cleanInstagramPosts) {
+        const rawVid = (sourcePostVideos as Record<string, unknown>)[postUrl];
+        if (typeof rawVid === 'string' && rawVid.trim()) {
+          const safeVid = sanitizeUrl(rawVid, 1000);
+          if (safeVid) cleanInstagramPostVideos[postUrl] = safeVid;
+        }
+      }
+    }
+
     const cleanShippingPolicy =
       raw.shippingPolicyText !== undefined
         ? sanitizeMultilineText(raw.shippingPolicyText, 12000)
@@ -179,6 +194,7 @@ export async function POST(req: NextRequest) {
       instagramImages: cleanInstagramImages,
       instagramImageLinks: cleanInstagramImageLinks,
       instagramPosts: cleanInstagramPosts,
+      instagramPostVideos: cleanInstagramPostVideos,
       shippingPolicyText: cleanShippingPolicy,
       returnsPolicyText: cleanReturnsPolicy,
       faqItems: cleanFaqItems,

@@ -165,6 +165,7 @@ export interface SiteTexts {
   instagramImages: string[];
   instagramImageLinks?: Record<string, string>;
   instagramPosts?: string[];
+  instagramPostVideos?: Record<string, string>;
   shippingPolicyText?: string;
   returnsPolicyText?: string;
   faqItems?: { q: string; a: string }[];

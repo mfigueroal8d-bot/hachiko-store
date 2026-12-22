@@ -28,7 +28,7 @@ export function HeroBanner() {
   if (hasCustomImage) {
     return (
       <section className="relative w-full max-w-full bg-[#0A0A0A] text-white overflow-x-clip">
-        {/* Full uncropped main campaign image visible completely on entry */}
+        {/* Full uncropped campaign photo sized so BOTH the complete image AND the CTA buttons fit 100% on initial viewport across mobile, tablet, laptop & desktop */}
         <div className="relative w-full bg-[#0A0A0A] flex items-center justify-center overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -37,41 +37,41 @@ export function HeroBanner() {
             loading="eager"
             decoding="async"
             onError={() => setImgFailed(true)}
-            className="w-full h-auto max-h-[82svh] object-contain mx-auto block"
+            className="w-full h-auto max-h-[calc(100svh-245px)] sm:max-h-[calc(100svh-232px)] lg:max-h-[calc(100svh-214px)] object-contain mx-auto block"
           />
         </div>
 
-        {/* Clean editorial text & CTA strip directly below so the photo is 100% unobstructed */}
+        {/* Compact editorial bar directly below: zero text overlapping the photo, always visible on load */}
         <div className="w-full bg-[#0F0F0F] border-t border-white/10">
-          <div className="w-full max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl">
+          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 lg:py-5 flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-6">
+            <div className="min-w-0 max-w-2xl">
               {t.heroTag && (
-                <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] text-white/75 mb-2.5">
+                <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.24em] text-white/75 mb-1">
                   {t.heroTag}
                 </p>
               )}
 
               {(t.heroTitleLine1 || t.heroTitleLine2) && (
-                <h1 className="text-3xl sm:text-5xl font-serif font-medium tracking-tight leading-[1.06] mb-3 text-white">
+                <h1 className="text-xl sm:text-3xl lg:text-[2.1rem] font-serif font-semibold tracking-tight leading-[1.08] text-white">
                   {t.heroTitleLine1}{' '}
                   {t.heroTitleLine2 && (
-                    <span className="italic font-medium text-white">{t.heroTitleLine2}</span>
+                    <span className="italic font-semibold text-white">{t.heroTitleLine2}</span>
                   )}
                 </h1>
               )}
 
               {t.heroSubtitle && (
-                <p className="text-xs sm:text-sm text-white/80 leading-relaxed max-w-xl">
+                <p className="hidden sm:block text-xs text-white/80 leading-snug mt-1 max-w-xl line-clamp-2">
                   {t.heroSubtitle}
                 </p>
               )}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 flex-shrink-0">
+            <div className="grid grid-cols-2 sm:flex sm:flex-row gap-2.5 sm:gap-3 flex-shrink-0 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => scrollToCatalog('nuevos')}
-                className="inline-flex items-center justify-center px-8 py-3.5 bg-white text-black text-[11px] uppercase tracking-[0.22em] font-semibold hover:bg-surface-100 transition whitespace-nowrap"
+                className="inline-flex items-center justify-center px-3.5 sm:px-7 py-2.5 sm:py-3 bg-white text-black text-[10px] sm:text-[11px] uppercase tracking-[0.16em] sm:tracking-[0.22em] font-semibold hover:bg-surface-100 transition whitespace-nowrap"
               >
                 {t.heroPrimaryCta || 'Nuevos ingresos'}
               </button>
@@ -79,7 +79,7 @@ export function HeroBanner() {
               <button
                 type="button"
                 onClick={() => scrollToCatalog('todos')}
-                className="inline-flex items-center justify-center px-8 py-3.5 bg-transparent text-white border border-white/60 text-[11px] uppercase tracking-[0.22em] font-semibold hover:bg-white/10 transition whitespace-nowrap"
+                className="inline-flex items-center justify-center px-3.5 sm:px-7 py-2.5 sm:py-3 bg-transparent text-white border border-white/65 text-[10px] sm:text-[11px] uppercase tracking-[0.16em] sm:tracking-[0.22em] font-semibold hover:bg-white/10 transition whitespace-nowrap"
               >
                 {t.heroSecondaryCta || 'Ver tienda'}
               </button>
@@ -125,11 +125,11 @@ export function HeroBanner() {
             </p>
           )}
 
-          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:flex sm:flex-row gap-3 sm:gap-4">
             <button
               type="button"
               onClick={() => scrollToCatalog('nuevos')}
-              className="inline-flex items-center justify-center px-8 py-3.5 bg-white text-black text-[11px] uppercase tracking-[0.22em] font-semibold hover:bg-surface-100 transition"
+              className="inline-flex items-center justify-center px-5 sm:px-8 py-3.5 bg-white text-black text-[10px] sm:text-[11px] uppercase tracking-[0.18em] sm:tracking-[0.22em] font-semibold hover:bg-surface-100 transition whitespace-nowrap"
             >
               {t.heroPrimaryCta || 'Nuevos ingresos'}
             </button>
@@ -137,7 +137,7 @@ export function HeroBanner() {
             <button
               type="button"
               onClick={() => scrollToCatalog('todos')}
-              className="inline-flex items-center justify-center px-8 py-3.5 bg-transparent text-white border border-white/55 text-[11px] uppercase tracking-[0.22em] font-semibold hover:bg-white/10 transition"
+              className="inline-flex items-center justify-center px-5 sm:px-8 py-3.5 bg-transparent text-white border border-white/55 text-[10px] sm:text-[11px] uppercase tracking-[0.18em] sm:tracking-[0.22em] font-semibold hover:bg-white/10 transition whitespace-nowrap"
             >
               {t.heroSecondaryCta || 'Ver tienda'}
             </button>

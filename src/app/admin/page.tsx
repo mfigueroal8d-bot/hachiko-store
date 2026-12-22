@@ -65,6 +65,10 @@ export default function AdminPage() {
   }, [siteTextsForm]);
   const [newInstagramPostUrl, setNewInstagramPostUrl] = useState('');
   const [instagramPostError, setInstagramPostError] = useState<string | null>(null);
+  const [uploadingInstagramVideoUrl, setUploadingInstagramVideoUrl] = useState<string | null>(null);
+  const [instagramPostMeta, setInstagramPostMeta] = useState<
+    Record<string, { slideCount: number; hasVideo: boolean; copyrightBlocked: boolean; hasCustomVideo?: boolean }>
+  >({});
   const [isSavingTexts, setIsSavingTexts] = useState(false);
   const [textsFeedback, setTextsFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus>({
@@ -199,6 +203,30 @@ export default function AdminPage() {
       .finally(() => setIsProductsLoading(false));
   }, []);
 
+  const fetchInstagramPostMeta = useCallback(() => {
+    fetch(`/api/instagram/posts?t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!Array.isArray(data?.posts)) return;
+        const map: Record<
+          string,
+          { slideCount: number; hasVideo: boolean; copyrightBlocked: boolean; hasCustomVideo?: boolean }
+        > = {};
+        for (const p of data.posts) {
+          if (!p?.canonicalUrl) continue;
+          const slides = Array.isArray(p.slides) ? p.slides : [];
+          map[p.canonicalUrl] = {
+            slideCount: slides.length,
+            hasVideo: slides.some((s: { kind?: string }) => s?.kind === 'video'),
+            copyrightBlocked: Boolean(p.copyrightBlocked),
+            hasCustomVideo: Boolean(p.hasCustomVideo),
+          };
+        }
+        setInstagramPostMeta(map);
+      })
+      .catch(() => null);
+  }, []);
+
   // Fetch site texts (no-store + cache bust so Daniela always edits the freshest copy)
   const fetchSiteTexts = useCallback(() => {
     fetch(`/api/admin/site-texts?t=${Date.now()}`, { cache: 'no-store' })
@@ -210,7 +238,8 @@ export default function AdminPage() {
         }
       })
       .catch(console.error);
-  }, []);
+    fetchInstagramPostMeta();
+  }, [fetchInstagramPostMeta]);
 
   // Fetch real customer reviews
   const fetchReviews = useCallback(() => {
@@ -419,6 +448,7 @@ export default function AdminPage() {
     setSiteTextsForm(nextTexts);
     setNewInstagramPostUrl('');
     await persistSiteTexts(nextTexts, 'Post de Instagram conectado y publicado en vivo.');
+    fetchInstagramPostMeta();
   };
 
   const handleMoveInstagramPost = async (index: number, direction: -1 | 1) => {
@@ -435,13 +465,95 @@ export default function AdminPage() {
 
   const handleRemoveInstagramPost = async (postUrl: string) => {
     const latest = siteTextsFormRef.current;
+    const nextVideos = { ...(latest.instagramPostVideos || {}) };
+    delete nextVideos[postUrl];
     const nextTexts: SiteTexts = {
       ...latest,
       instagramPosts: (latest.instagramPosts || []).filter((u) => u !== postUrl),
+      instagramPostVideos: nextVideos,
     };
     siteTextsFormRef.current = nextTexts;
     setSiteTextsForm(nextTexts);
     await persistSiteTexts(nextTexts, 'Post de Instagram quitado y actualizado en vivo.');
+    fetchInstagramPostMeta();
+  };
+
+  const handleUploadInstagramPostVideo = async (
+    postUrl: string,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingInstagramVideoUrl(postUrl);
+    setInstagramPostError(null);
+    setTextsFeedback(null);
+
+    try {
+      const contentType = (file.type || 'video/mp4').toLowerCase().split(';')[0].trim();
+      const signRes = await fetch('/api/admin/upload-video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: file.name,
+          contentType,
+          fileSize: file.size,
+        }),
+      });
+      const signData = await signRes.json();
+      if (!signRes.ok || !signData.signedUrl || !signData.publicUrl) {
+        setInstagramPostError(signData.error || 'No se pudo preparar la subida del video.');
+        return;
+      }
+
+      const putRes = await fetch(signData.signedUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': signData.contentType || contentType,
+          'x-upsert': 'true',
+        },
+        body: file,
+      });
+
+      if (!putRes.ok) {
+        setInstagramPostError('Error subiendo el video al almacenamiento. Intenta con un archivo MP4 menor a 45 MB.');
+        return;
+      }
+
+      const latest = siteTextsFormRef.current;
+      const nextTexts: SiteTexts = {
+        ...latest,
+        instagramPostVideos: {
+          ...(latest.instagramPostVideos || {}),
+          [postUrl]: signData.publicUrl,
+        },
+      };
+      siteTextsFormRef.current = nextTexts;
+      setSiteTextsForm(nextTexts);
+      await persistSiteTexts(
+        nextTexts,
+        'Video MP4 subido y conectado al Reel: ya se reproduce automáticamente en la tienda.'
+      );
+      fetchInstagramPostMeta();
+    } catch {
+      setInstagramPostError('Error de conexión al subir el video.');
+    } finally {
+      setUploadingInstagramVideoUrl(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveInstagramPostVideo = async (postUrl: string) => {
+    const latest = siteTextsFormRef.current;
+    const nextVideos = { ...(latest.instagramPostVideos || {}) };
+    delete nextVideos[postUrl];
+    const nextTexts: SiteTexts = {
+      ...latest,
+      instagramPostVideos: nextVideos,
+    };
+    siteTextsFormRef.current = nextTexts;
+    setSiteTextsForm(nextTexts);
+    await persistSiteTexts(nextTexts, 'Video personalizado quitado del post de Instagram.');
+    fetchInstagramPostMeta();
   };
 
   // Check session on mount
@@ -2313,59 +2425,122 @@ export default function AdminPage() {
               )}
 
               {(siteTextsForm.instagramPosts || []).length > 0 ? (
-                <div className="space-y-2 pt-1">
+                <div className="space-y-2.5 pt-1">
                   {(siteTextsForm.instagramPosts || []).slice(0, 8).map((postUrl, i, arr) => {
                     const parsed = parseInstagramPostUrl(postUrl);
+                    const meta = instagramPostMeta[postUrl];
+                    const customVid = siteTextsForm.instagramPostVideos?.[postUrl];
+                    const isUploadingThisVid = uploadingInstagramVideoUrl === postUrl;
+                    const isReelItem = parsed?.type === 'reel' || parsed?.type === 'tv';
+
                     return (
                       <div
                         key={postUrl}
-                        className="flex items-center justify-between gap-2 px-3 py-2.5 bg-surface-50 border border-surface-200 rounded-xl"
+                        className="px-3 py-2.5 bg-surface-50 border border-surface-200 rounded-xl space-y-2"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="px-2 py-0.5 bg-black text-white text-[10px] font-mono font-bold rounded-full flex-shrink-0">
-                            #{i + 1}
-                          </span>
-                          <span className="px-2 py-0.5 bg-white border border-surface-300 text-black text-[9px] font-bold uppercase tracking-wider rounded-full flex-shrink-0">
-                            {parsed?.type === 'reel' ? 'REEL' : 'POST'}
-                          </span>
-                          <a
-                            href={postUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[11px] font-mono text-black hover:underline truncate inline-flex items-center gap-1 min-w-0"
-                          >
-                            <span className="truncate">{postUrl}</span>
-                            <ExternalLink className="w-3 h-3 flex-shrink-0 text-surface-400" />
-                          </a>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="px-2 py-0.5 bg-black text-white text-[10px] font-mono font-bold rounded-full flex-shrink-0">
+                              #{i + 1}
+                            </span>
+                            <span className="px-2 py-0.5 bg-white border border-surface-300 text-black text-[9px] font-bold uppercase tracking-wider rounded-full flex-shrink-0">
+                              {isReelItem ? 'REEL' : 'POST'}
+                            </span>
+                            <a
+                              href={postUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] font-mono text-black hover:underline truncate inline-flex items-center gap-1 min-w-0"
+                            >
+                              <span className="truncate">{postUrl}</span>
+                              <ExternalLink className="w-3 h-3 flex-shrink-0 text-surface-400" />
+                            </a>
+                          </div>
+
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <button
+                              type="button"
+                              disabled={i === 0 || isSavingTexts}
+                              onClick={() => handleMoveInstagramPost(i, -1)}
+                              className="p-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg transition disabled:opacity-30"
+                              title="Subir posición"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={i === arr.length - 1 || isSavingTexts}
+                              onClick={() => handleMoveInstagramPost(i, 1)}
+                              className="p-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg transition disabled:opacity-30"
+                              title="Bajar posición"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveInstagramPost(postUrl)}
+                              className="p-1 text-surface-400 hover:text-red-600 transition"
+                              title="Quitar URL"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="flex items-center gap-1 flex-shrink-0">
-                          <button
-                            type="button"
-                            disabled={i === 0 || isSavingTexts}
-                            onClick={() => handleMoveInstagramPost(i, -1)}
-                            className="p-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg transition disabled:opacity-30"
-                            title="Subir posición"
-                          >
-                            <ChevronUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={i === arr.length - 1 || isSavingTexts}
-                            onClick={() => handleMoveInstagramPost(i, 1)}
-                            className="p-1 bg-white hover:bg-black hover:text-white border border-surface-200 rounded-lg transition disabled:opacity-30"
-                            title="Bajar posición"
-                          >
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveInstagramPost(postUrl)}
-                            className="p-1 text-surface-400 hover:text-red-600 transition"
-                            title="Quitar URL"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
+                        {/* Playback status + optional 1-click MP4/MOV video uploader for copyright-blocked Reels */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-surface-200/70">
+                          <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
+                            {customVid ? (
+                              <span className="px-2 py-0.5 rounded-full bg-black text-white font-semibold">
+                                Video MP4 propio · Autoplay activo
+                              </span>
+                            ) : meta?.hasVideo ? (
+                              <span className="px-2 py-0.5 rounded-full bg-black text-white font-semibold">
+                                Video automático desde Instagram
+                              </span>
+                            ) : meta && meta.slideCount > 1 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-black text-white font-semibold">
+                                Carrusel automático ({meta.slideCount} fotos)
+                              </span>
+                            ) : isReelItem && meta?.copyrightBlocked ? (
+                              <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-semibold">
+                                Música con copyright (Instagram bloquea el video) — sube el clip MP4/MOV para autoplay
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-white text-black border border-surface-300 font-medium">
+                                Visual limpio activo
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <label className="px-2.5 py-1 bg-white hover:bg-black hover:text-white border border-surface-300 text-black rounded-full text-[10px] font-bold uppercase tracking-wider cursor-pointer inline-flex items-center gap-1 transition">
+                              <Upload className="w-3 h-3" />
+                              <span>
+                                {isUploadingThisVid
+                                  ? 'Subiendo video...'
+                                  : customVid
+                                  ? 'Cambiar MP4'
+                                  : 'Subir MP4/MOV'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="video/mp4,video/quicktime,video/webm"
+                                disabled={Boolean(uploadingInstagramVideoUrl)}
+                                className="hidden"
+                                onChange={(e) => handleUploadInstagramPostVideo(postUrl, e)}
+                              />
+                            </label>
+                            {customVid && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveInstagramPostVideo(postUrl)}
+                                className="text-[10px] text-red-600 hover:underline font-semibold"
+                              >
+                                Quitar video
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );

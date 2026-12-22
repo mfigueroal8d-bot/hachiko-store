@@ -1,4 +1,5 @@
-import { parseInstagramPostUrl, ParsedInstagramPost } from './instagram';
+import { parseInstagramPostUrl, ParsedInstagramPost, sanitizeInstagramFeedUrl } from './instagram';
+import { sanitizeUrl } from './security/sanitize';
 
 export interface RawInstagramSlide {
   kind: 'image' | 'video';
@@ -25,12 +26,15 @@ export interface ResolvedInstagramPost {
   embedUrl: string;
   isReel: boolean;
   copyrightBlocked: boolean;
+  hasCustomVideo?: boolean;
   slides: ResolvedInstagramSlide[];
 }
 
 const CACHE_TTL_MS = 20 * 60 * 1000; // 20 minutes
 const EMPTY_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes for transient failures
 const mediaCache = new Map<string, CachedInstagramMedia>();
+
+let officialVideoMapCache: { expiresAt: number; videosByCode: Map<string, { videoUrl: string; posterUrl?: string }> } | null = null;
 
 /**
  * Strictly validates that an upstream media URL belongs to Instagram's official CDNs.
@@ -125,6 +129,78 @@ function extractSlidesFromEmbedHtml(html: string): {
 }
 
 /**
+ * Optionally resolves owner's own Reel/Video MP4 URLs when official Meta Graph API
+ * (`INSTAGRAM_ACCESS_TOKEN`) or Behold (`INSTAGRAM_FEED_URL`) is configured.
+ */
+async function getOfficialVideoUrlsByCode(
+  beholdFeedUrl?: string
+): Promise<Map<string, { videoUrl: string; posterUrl?: string }>> {
+  if (officialVideoMapCache && officialVideoMapCache.expiresAt > Date.now()) {
+    return officialVideoMapCache.videosByCode;
+  }
+
+  const map = new Map<string, { videoUrl: string; posterUrl?: string }>();
+  const igToken = (process.env.INSTAGRAM_ACCESS_TOKEN || '').trim();
+
+  if (igToken) {
+    try {
+      const endpoint = `https://graph.instagram.com/me/media?fields=id,media_type,media_url,thumbnail_url,permalink&limit=30&access_token=${encodeURIComponent(
+        igToken
+      )}`;
+      const res = await fetch(endpoint, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json?.data) ? json.data : [];
+        for (const item of list) {
+          if (String(item?.media_type || '').toUpperCase() !== 'VIDEO') continue;
+          const parsed = parseInstagramPostUrl(item?.permalink);
+          const videoUrl = sanitizeUrl(item?.media_url, 2000);
+          const posterUrl = sanitizeUrl(item?.thumbnail_url, 2000) || undefined;
+          if (parsed && videoUrl) {
+            map.set(parsed.code, { videoUrl, posterUrl });
+          }
+        }
+      }
+    } catch {
+      // ignore transient graph errors
+    }
+  }
+
+  const safeBehold = sanitizeInstagramFeedUrl(process.env.INSTAGRAM_FEED_URL || beholdFeedUrl || '');
+  if (map.size === 0 && safeBehold) {
+    try {
+      const res = await fetch(safeBehold, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : Array.isArray(json?.posts) ? json.posts : [];
+        for (const item of list) {
+          const mediaType = String(item?.mediaType || item?.media_type || '').toUpperCase();
+          if (mediaType !== 'VIDEO' && !item?.isReel) continue;
+          const parsed = parseInstagramPostUrl(item?.permalink);
+          const videoUrl = sanitizeUrl(item?.mediaUrl || item?.media_url, 2000);
+          const posterUrl =
+            sanitizeUrl(
+              item?.sizes?.medium?.mediaUrl || item?.thumbnailUrl || item?.thumbnail_url,
+              2000
+            ) || undefined;
+          if (parsed && videoUrl) {
+            map.set(parsed.code, { videoUrl, posterUrl });
+          }
+        }
+      }
+    } catch {
+      // ignore transient feed errors
+    }
+  }
+
+  officialVideoMapCache = {
+    expiresAt: Date.now() + (map.size > 0 ? CACHE_TTL_MS : EMPTY_CACHE_TTL_MS),
+    videosByCode: map,
+  };
+  return map;
+}
+
+/**
  * Fetches and caches the raw Instagram CDN media URLs for a given post/reel shortcode.
  */
 export async function getRawInstagramMedia(
@@ -182,16 +258,25 @@ export async function getRawInstagramMedia(
   }
 }
 
-export async function resolveInstagramPosts(urls: string[]): Promise<ResolvedInstagramPost[]> {
+export async function resolveInstagramPosts(
+  urls: string[],
+  options?: {
+    customVideos?: Record<string, string>;
+    beholdFeedUrl?: string;
+  }
+): Promise<ResolvedInstagramPost[]> {
   const parsed = urls
     .map((u) => parseInstagramPostUrl(u))
     .filter((p): p is ParsedInstagramPost => Boolean(p))
     .slice(0, 8);
 
+  const customVideos = options?.customVideos || {};
+  const officialVideos = await getOfficialVideoUrlsByCode(options?.beholdFeedUrl);
+
   const results = await Promise.all(
     parsed.map(async (post): Promise<ResolvedInstagramPost> => {
       const raw = await getRawInstagramMedia(post);
-      const slides: ResolvedInstagramSlide[] = raw.slides.map((s, idx) => ({
+      const baseSlides: ResolvedInstagramSlide[] = raw.slides.map((s, idx) => ({
         kind: s.kind,
         mediaUrl: `/api/instagram/media?type=${encodeURIComponent(post.type)}&code=${encodeURIComponent(
           post.code
@@ -204,14 +289,65 @@ export async function resolveInstagramPosts(urls: string[]): Promise<ResolvedIns
             : undefined,
       }));
 
+      const coverPosterUrl =
+        baseSlides[0]?.posterUrl ||
+        (baseSlides[0]?.kind === 'image' ? baseSlides[0].mediaUrl : undefined);
+
+      // Priority 1: Store owner's directly uploaded MP4/MOV clip in Supabase Storage (instant autoplay!)
+      const customVideoUrl = sanitizeUrl(customVideos[post.canonicalUrl], 1000);
+      if (customVideoUrl) {
+        return {
+          type: post.type,
+          code: post.code,
+          canonicalUrl: post.canonicalUrl,
+          embedUrl: post.embedUrl,
+          isReel: true,
+          copyrightBlocked: false,
+          hasCustomVideo: true,
+          slides: [
+            {
+              kind: 'video',
+              mediaUrl: customVideoUrl,
+              posterUrl: coverPosterUrl,
+            },
+          ],
+        };
+      }
+
+      // Priority 2: Official Meta Graph API / Behold video stream if connected
+      const officialVideo = officialVideos.get(post.code);
+      const hasEmbedVideo = baseSlides.some((s) => s.kind === 'video');
+      if (!hasEmbedVideo && officialVideo?.videoUrl) {
+        return {
+          type: post.type,
+          code: post.code,
+          canonicalUrl: post.canonicalUrl,
+          embedUrl: post.embedUrl,
+          isReel: true,
+          copyrightBlocked: false,
+          hasCustomVideo: false,
+          slides: [
+            {
+              kind: 'video',
+              mediaUrl: officialVideo.videoUrl,
+              posterUrl: coverPosterUrl || officialVideo.posterUrl,
+            },
+          ],
+        };
+      }
+
       return {
         type: post.type,
         code: post.code,
         canonicalUrl: post.canonicalUrl,
         embedUrl: post.embedUrl,
-        isReel: post.type === 'reel' || post.type === 'tv' || slides.some((s) => s.kind === 'video'),
+        isReel:
+          post.type === 'reel' ||
+          post.type === 'tv' ||
+          baseSlides.some((s) => s.kind === 'video'),
         copyrightBlocked: raw.copyrightBlocked,
-        slides,
+        hasCustomVideo: false,
+        slides: baseSlides,
       };
     })
   );

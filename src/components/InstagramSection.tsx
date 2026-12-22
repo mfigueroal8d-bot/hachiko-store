@@ -1,10 +1,100 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Instagram, ArrowUpRight, Play } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 import { parseInstagramPostUrl, ParsedInstagramPost } from '@/lib/instagram';
 import type { ResolvedInstagramPost } from '@/lib/instagram-media';
+
+interface AutoPlayVideoProps {
+  src: string;
+  poster?: string;
+  isActive: boolean;
+  onError: () => void;
+}
+
+/**
+ * Guaranteed silent looping autoplay video across Chrome, Safari, iOS & Android.
+ * Explicitly assigns DOM `muted` / `defaultMuted` / `playsInline` properties
+ * (working around React's muted hydration quirk) and triggers `.play()` on load
+ * and whenever the card enters the viewport.
+ */
+function AutoPlayVideo({ src, poster, isActive, onError }: AutoPlayVideoProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+
+    el.defaultMuted = true;
+    el.muted = true;
+    el.playsInline = true;
+    el.setAttribute('muted', '');
+    el.setAttribute('playsinline', '');
+    el.setAttribute('webkit-playsinline', '');
+
+    const tryPlay = () => {
+      if (!el || !isActive) return;
+      el.muted = true;
+      const promise = el.play();
+      if (promise && typeof promise.catch === 'function') {
+        promise.catch(() => {
+          // Autoplay silently retried on next viewport/canplay event
+        });
+      }
+    };
+
+    if (isActive) {
+      tryPlay();
+    } else {
+      el.pause();
+    }
+
+    const onCanPlay = () => tryPlay();
+    el.addEventListener('loadeddata', onCanPlay);
+    el.addEventListener('canplay', onCanPlay);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          if (entry.isIntersecting && isActive) {
+            tryPlay();
+          } else {
+            el.pause();
+          }
+        },
+        { threshold: 0.2 }
+      );
+      observer.observe(el);
+    }
+
+    return () => {
+      el.removeEventListener('loadeddata', onCanPlay);
+      el.removeEventListener('canplay', onCanPlay);
+      observer?.disconnect();
+    };
+  }, [src, isActive]);
+
+  return (
+    <video
+      ref={videoRef}
+      src={src}
+      poster={poster}
+      autoPlay
+      loop
+      muted
+      playsInline
+      preload="auto"
+      onError={onError}
+      className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+        isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+      }`}
+    />
+  );
+}
 
 interface VisualCardProps {
   post: ParsedInstagramPost;
@@ -35,7 +125,6 @@ function InstagramVisualCard({
     if (slides.length <= 1 || isHovered) return;
 
     const current = slides[activeSlide];
-    // Give video slides longer dwell time; stagger initial cycle slightly per card
     const duration = current?.kind === 'video' ? 6500 : 3200 + (cardIndex % 3) * 350;
     const timer = window.setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % slides.length);
@@ -70,21 +159,14 @@ function InstagramVisualCard({
 
             if (slide.kind === 'video') {
               return (
-                <video
-                  key={`${post.code}-vid-${idx}`}
+                <AutoPlayVideo
+                  key={`${post.code}-vid-${idx}-${slide.mediaUrl}`}
                   src={slide.mediaUrl}
                   poster={slide.posterUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  preload="metadata"
+                  isActive={isActive}
                   onError={() =>
                     setFailedSlides((prev) => ({ ...prev, [idx]: true }))
                   }
-                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
-                    isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
-                  }`}
                 />
               );
             }
@@ -102,7 +184,9 @@ function InstagramVisualCard({
                 }
                 className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-out ${
                   isActive
-                    ? 'opacity-100 scale-100 group-hover:scale-[1.04] z-10'
+                    ? isReel && !hasPlayableVideo
+                      ? 'opacity-100 animate-ig-kenburns z-10'
+                      : 'opacity-100 scale-100 group-hover:scale-[1.04] z-10'
                     : 'opacity-0 scale-[1.02] z-0 pointer-events-none'
                 }`}
               />
@@ -184,15 +268,18 @@ export function InstagramSection() {
   );
 
   const postsKey = useMemo(
-    () => parsedPosts.map((p) => p.canonicalUrl).join('|'),
-    [parsedPosts]
+    () =>
+      `${parsedPosts.map((p) => p.canonicalUrl).join('|')}::${JSON.stringify(
+        t.instagramPostVideos || {}
+      )}`,
+    [parsedPosts, t.instagramPostVideos]
   );
 
   const [resolvedMap, setResolvedMap] = useState<Record<string, ResolvedInstagramPost>>({});
   const [isLoadingMedia, setIsLoadingMedia] = useState(true);
 
   useEffect(() => {
-    if (!postsKey) {
+    if (parsedPosts.length === 0) {
       setResolvedMap({});
       setIsLoadingMedia(false);
       return;
@@ -225,7 +312,7 @@ export function InstagramSection() {
     return () => {
       cancelled = true;
     };
-  }, [postsKey]);
+  }, [postsKey, parsedPosts.length]);
 
   return (
     <section
