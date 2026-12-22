@@ -83,6 +83,7 @@ export async function POST(req: NextRequest) {
     const folderConfig: Record<string, { dir: string; prefix: string }> = {
       founder: { dir: 'brand/founder', prefix: 'fundadora' },
       hero: { dir: 'brand/hero', prefix: 'portada' },
+      'hero-mobile': { dir: 'brand/hero-mobile', prefix: 'portada_movil' },
       instagram: { dir: 'brand/instagram', prefix: 'instagram' },
       products: { dir: 'products', prefix: 'prenda' },
     };

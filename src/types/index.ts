@@ -140,6 +140,7 @@ export interface SiteTexts {
   heroPrimaryCta: string;
   heroSecondaryCta: string;
   heroImageUrl: string;
+  heroMobileImageUrl?: string;
   marqueeItems: string[];
   catalogTag: string;
   catalogTitle: string;

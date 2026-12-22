@@ -23,6 +23,7 @@ export const DEFAULT_SITE_TEXTS: SiteTexts = {
   heroPrimaryCta: 'Nuevos ingresos',
   heroSecondaryCta: 'Ver tienda',
   heroImageUrl: '',
+  heroMobileImageUrl: '',
   marqueeItems: [
     'ENVÍO GRATIS DESDE $69.990 · BLUE EXPRESS',
     'RETIRO ESPACIO HUELLAS CONCEPCIÓN',

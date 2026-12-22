@@ -30,26 +30,26 @@ export function AnnouncementBar() {
   const next = () => setCurrent((c) => (c + 1) % list.length);
 
   return (
-    <div className="w-full max-w-full bg-black text-white/90 text-[9px] sm:text-[10px] uppercase tracking-[0.15em] sm:tracking-[0.22em] py-2 px-3 sm:px-4 relative z-50 select-none font-normal overflow-hidden">
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
+    <div className="w-full max-w-full h-8 bg-white text-black border-b border-surface-200/80 text-[10px] sm:text-[11px] uppercase tracking-[0.14em] sm:tracking-[0.2em] px-3 sm:px-5 relative z-50 select-none font-semibold flex items-center overflow-hidden">
+      <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-2">
         <button
           onClick={prev}
           aria-label="Anuncio anterior"
-          className="text-white/40 hover:text-white transition p-0.5"
+          className="text-black/60 hover:text-black transition p-1 flex-shrink-0"
         >
-          <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
         </button>
 
-        <p className="text-center truncate px-3 transition-opacity duration-300">
+        <p className="text-center truncate px-2 text-black transition-opacity duration-300">
           {list[safeIndex]}
         </p>
 
         <button
           onClick={next}
           aria-label="Siguiente anuncio"
-          className="text-white/40 hover:text-white transition p-0.5"
+          className="text-black/60 hover:text-black transition p-1 flex-shrink-0"
         >
-          <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
         </button>
       </div>
     </div>

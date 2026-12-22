@@ -26,10 +26,30 @@ export function Header() {
   const [isMobileProductsOpen, setIsMobileProductsOpen] = useState(true);
   const [isDesktopProductsOpen, setIsDesktopProductsOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [isHeaderHovered, setIsHeaderHovered] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const isHome = pathname === '/';
+  const isTransparent =
+    isHome &&
+    !isScrolled &&
+    !isHeaderHovered &&
+    !isMobileMenuOpen &&
+    !isDesktopProductsOpen &&
+    !isSearchOpen;
+
+  useEffect(() => {
+    const onScroll = () => {
+      setIsScrolled(window.scrollY > 24);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     fetch('/api/products', { cache: 'no-store' })
@@ -100,9 +120,27 @@ export function Header() {
     ? `+${t.whatsappNumber.slice(0, 2)} ${t.whatsappNumber.slice(2, 3)} ${t.whatsappNumber.slice(3, 7)} ${t.whatsappNumber.slice(7)}`
     : '+56 9 7668 9003';
 
+  const navLinkClass = isTransparent
+    ? 'text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-semibold text-white/95 hover:text-white transition whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
+    : 'text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-semibold text-black hover:opacity-65 transition whitespace-nowrap';
+
+  const iconBtnClass = isTransparent
+    ? 'text-white hover:opacity-75 transition drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
+    : 'text-black hover:opacity-60 transition';
+
   return (
     <>
-      <header className="sticky top-0 z-40 w-full max-w-full bg-white/95 backdrop-blur-md border-b border-surface-200/80 transition-all">
+      <header
+        onMouseEnter={() => setIsHeaderHovered(true)}
+        onMouseLeave={() => setIsHeaderHovered(false)}
+        className={`sticky top-0 z-40 w-full max-w-full transition-all duration-300 ${
+          isHome ? '-mb-16 sm:-mb-20' : ''
+        } ${
+          isTransparent
+            ? 'bg-transparent border-b border-transparent'
+            : 'bg-white/95 backdrop-blur-md border-b border-surface-200/80'
+        }`}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 sm:h-20 gap-2">
             {/* Left: Mobile triggers OR Desktop Navigation */}
@@ -111,21 +149,21 @@ export function Header() {
               <div className="flex items-center gap-0.5 lg:hidden">
                 <button
                   onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                  className="p-2.5 -ml-2 text-black hover:opacity-60 transition"
+                  className={`p-2.5 -ml-2 ${iconBtnClass}`}
                   aria-label="Abrir menú"
                 >
                   {isMobileMenuOpen ? (
-                    <X className="w-5 h-5" strokeWidth={1.5} />
+                    <X className="w-5 h-5" strokeWidth={1.75} />
                   ) : (
-                    <Menu className="w-5 h-5" strokeWidth={1.5} />
+                    <Menu className="w-5 h-5" strokeWidth={1.75} />
                   )}
                 </button>
                 <button
                   onClick={() => setIsSearchOpen(true)}
-                  className="p-2.5 text-black hover:opacity-60 transition"
+                  className={`p-2.5 ${iconBtnClass}`}
                   aria-label="Buscar"
                 >
-                  <Search className="w-[18px] h-[18px]" strokeWidth={1.5} />
+                  <Search className="w-[18px] h-[18px]" strokeWidth={1.75} />
                 </button>
               </div>
 
@@ -134,7 +172,7 @@ export function Header() {
                 <button
                   type="button"
                   onClick={() => navigateToCatalog('nuevos')}
-                  className="text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-700 hover:text-black transition whitespace-nowrap"
+                  className={navLinkClass}
                 >
                   Nuevos ingresos
                 </button>
@@ -142,7 +180,7 @@ export function Header() {
                 <button
                   type="button"
                   onClick={() => navigateToCatalog('mas-vendidos')}
-                  className="text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-700 hover:text-black transition whitespace-nowrap"
+                  className={navLinkClass}
                 >
                   Más vendidos
                 </button>
@@ -157,14 +195,14 @@ export function Header() {
                   <button
                     type="button"
                     onClick={() => setIsDesktopProductsOpen((v) => !v)}
-                    className="flex items-center gap-1 text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-700 hover:text-black transition whitespace-nowrap py-2"
+                    className={`flex items-center gap-1 py-2 ${navLinkClass}`}
                   >
                     <span>Productos</span>
                     <ChevronDown
                       className={`w-3.5 h-3.5 transition-transform duration-200 ${
                         isDesktopProductsOpen ? 'rotate-180' : ''
                       }`}
-                      strokeWidth={1.5}
+                      strokeWidth={1.75}
                     />
                   </button>
 
@@ -174,7 +212,7 @@ export function Header() {
                         <button
                           type="button"
                           onClick={() => navigateToCatalog('todos')}
-                          className="w-full text-left px-5 py-2.5 text-[11px] uppercase tracking-[0.16em] text-black font-medium hover:bg-surface-50 transition flex items-center justify-between border-b border-surface-100"
+                          className="w-full text-left px-5 py-2.5 text-[11px] uppercase tracking-[0.16em] text-black font-semibold hover:bg-surface-50 transition flex items-center justify-between border-b border-surface-100"
                         >
                           <span>Ver todo</span>
                           <ArrowRight className="w-3 h-3 text-surface-400" strokeWidth={1.5} />
@@ -184,7 +222,7 @@ export function Header() {
                             key={cat.id}
                             type="button"
                             onClick={() => navigateToCatalog(cat.id)}
-                            className="w-full text-left px-5 py-2.5 text-xs tracking-wide text-surface-600 hover:text-black hover:bg-surface-50 transition"
+                            className="w-full text-left px-5 py-2.5 text-xs tracking-wide text-black/80 hover:text-black hover:bg-surface-50 transition"
                           >
                             {cat.label}
                           </button>
@@ -196,15 +234,17 @@ export function Header() {
               </nav>
             </div>
 
-            {/* Center: Brand Logo */}
+            {/* Center: Brand Logo (switches seamlessly between white over hero and black on solid header) */}
             <div className="flex justify-center">
               <Link href="/" className="group py-1" aria-label="HACHIKO Inicio">
                 <div className="relative h-8 w-32 sm:h-10 sm:w-40 lg:h-10 lg:w-40 xl:h-12 xl:w-48 transition-opacity group-hover:opacity-75">
                   <Image
-                    src="/logo-black.png"
+                    src={isTransparent ? '/logo-white.png' : '/logo-black.png'}
                     alt="HACHIKO — By Daniela Durán"
                     fill
-                    className="object-contain"
+                    className={`object-contain ${
+                      isTransparent ? 'drop-shadow-[0_1px_6px_rgba(0,0,0,0.35)]' : ''
+                    }`}
                     priority
                   />
                 </div>
@@ -213,36 +253,34 @@ export function Header() {
 
             {/* Right: Minimal Utility Icons */}
             <div className="flex items-center justify-end gap-2 sm:gap-4 min-w-0">
-              <Link
-                href="/seguimiento"
-                className="hidden lg:inline-block text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-600 hover:text-black transition whitespace-nowrap"
-              >
+              <Link href="/seguimiento" className={`hidden lg:inline-block ${navLinkClass}`}>
                 Seguir pedido
               </Link>
 
-              <Link
-                href="/nosotros"
-                className="hidden lg:inline-block text-[10px] xl:text-[11px] uppercase tracking-[0.14em] xl:tracking-[0.18em] font-medium text-surface-600 hover:text-black transition mr-1 whitespace-nowrap"
-              >
+              <Link href="/nosotros" className={`hidden lg:inline-block mr-1 ${navLinkClass}`}>
                 Nosotros
               </Link>
 
               <button
                 onClick={() => setIsSearchOpen(true)}
-                className="hidden lg:inline-flex p-2 text-black hover:opacity-60 transition"
+                className={`hidden lg:inline-flex p-2 ${iconBtnClass}`}
                 aria-label="Buscar prendas"
               >
-                <Search className="w-[18px] h-[18px]" strokeWidth={1.5} />
+                <Search className="w-[18px] h-[18px]" strokeWidth={1.75} />
               </button>
 
               <button
                 onClick={() => setIsCartOpen(true)}
-                className="relative p-2 -mr-2 sm:mr-0 text-black hover:opacity-60 transition"
+                className={`relative p-2 -mr-2 sm:mr-0 ${iconBtnClass}`}
                 aria-label="Abrir bolsa de compras"
               >
-                <ShoppingBag className="w-5 h-5" strokeWidth={1.5} />
+                <ShoppingBag className="w-5 h-5" strokeWidth={1.75} />
                 {itemsCount > 0 && (
-                  <span className="absolute top-0.5 right-0.5 bg-black text-white text-[9px] font-medium min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
+                  <span
+                    className={`absolute top-0.5 right-0.5 text-[9px] font-bold min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center ${
+                      isTransparent ? 'bg-white text-black' : 'bg-black text-white'
+                    }`}
+                  >
                     {itemsCount}
                   </span>
                 )}

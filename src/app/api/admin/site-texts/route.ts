@@ -77,6 +77,13 @@ export async function POST(req: NextRequest) {
           : ''
         : existing.heroImageUrl;
 
+    const cleanHeroMobileImage =
+      raw.heroMobileImageUrl !== undefined
+        ? raw.heroMobileImageUrl
+          ? sanitizeUrl(raw.heroMobileImageUrl, 600)
+          : ''
+        : existing.heroMobileImageUrl || '';
+
     const cleanStoryImage =
       raw.storyImageUrl !== undefined
         ? raw.storyImageUrl
@@ -163,6 +170,7 @@ export async function POST(req: NextRequest) {
       heroPrimaryCta: pickEditableText(raw.heroPrimaryCta, existing.heroPrimaryCta, 60),
       heroSecondaryCta: pickEditableText(raw.heroSecondaryCta, existing.heroSecondaryCta, 60),
       heroImageUrl: cleanHeroImage,
+      heroMobileImageUrl: cleanHeroMobileImage,
       marqueeItems: cleanMarquee,
       catalogTag: pickEditableText(raw.catalogTag, existing.catalogTag, 80),
       catalogTitle: pickEditableText(raw.catalogTitle, existing.catalogTitle, 120),

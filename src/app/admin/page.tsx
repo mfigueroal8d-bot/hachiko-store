@@ -340,7 +340,7 @@ export default function AdminPage() {
   };
 
   const handleUploadSiteImage = async (
-    targetField: 'heroImageUrl' | 'storyImageUrl' | 'instagramImages',
+    targetField: 'heroImageUrl' | 'heroMobileImageUrl' | 'storyImageUrl' | 'instagramImages',
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const files = e.target.files;
@@ -352,6 +352,8 @@ export default function AdminPage() {
         ? 'founder'
         : targetField === 'heroImageUrl'
         ? 'hero'
+        : targetField === 'heroMobileImageUrl'
+        ? 'hero-mobile'
         : 'instagram';
     try {
       const uploaded: string[] = [];
@@ -393,7 +395,9 @@ export default function AdminPage() {
         setSiteTextsForm(nextTexts);
         const label =
           targetField === 'heroImageUrl'
-            ? 'Foto de portada subida y publicada en vivo en la tienda (carpeta independiente).'
+            ? 'Foto de portada PC/Laptop subida y publicada en vivo.'
+            : targetField === 'heroMobileImageUrl'
+            ? 'Foto de portada Móvil/Celular subida y publicada en vivo.'
             : targetField === 'storyImageUrl'
             ? 'Foto de la fundadora subida y publicada en vivo en /nosotros (aislada del catálogo).'
             : `${uploaded.length} foto${uploaded.length !== 1 ? 's' : ''} de Instagram subida${uploaded.length !== 1 ? 's' : ''} y publicada${uploaded.length !== 1 ? 's' : ''} en vivo.`;
@@ -407,14 +411,18 @@ export default function AdminPage() {
     }
   };
 
-  const handleRemoveSiteImage = async (targetField: 'heroImageUrl' | 'storyImageUrl') => {
+  const handleRemoveSiteImage = async (
+    targetField: 'heroImageUrl' | 'heroMobileImageUrl' | 'storyImageUrl'
+  ) => {
     const nextTexts: SiteTexts = { ...siteTextsFormRef.current, [targetField]: '' };
     siteTextsFormRef.current = nextTexts;
     setSiteTextsForm(nextTexts);
     await persistSiteTexts(
       nextTexts,
       targetField === 'heroImageUrl'
-        ? 'Foto de portada quitada y actualizada en vivo.'
+        ? 'Foto de portada PC quitada y actualizada en vivo.'
+        : targetField === 'heroMobileImageUrl'
+        ? 'Foto de portada Móvil quitada y actualizada en vivo.'
         : 'Foto de la fundadora quitada y actualizada en vivo.'
     );
   };
@@ -2027,51 +2035,106 @@ export default function AdminPage() {
                 className="w-full px-3.5 py-2.5 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black"
               />
             </div>
-            <div className="pt-2 border-t border-surface-100 space-y-3">
-              <label className="block font-bold text-black uppercase tracking-wider">
-                Foto de portada (opcional — déjalo vacío para diseño negro minimalista)
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{isUploadingSiteAsset === 'heroImageUrl' ? 'Subiendo y publicando...' : 'Subir foto portada'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => handleUploadSiteImage('heroImageUrl', e)}
-                  />
+            <div className="pt-2 border-t border-surface-100 grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Foto PC / Laptop (Horizontal) */}
+              <div className="space-y-3">
+                <label className="block font-bold text-black uppercase tracking-wider">
+                  Foto Portada PC / Laptop (Horizontal 16:9)
                 </label>
-                {siteTextsForm.heroImageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveSiteImage('heroImageUrl')}
-                    className="px-3 py-2 text-xs text-red-600 hover:text-red-700 font-semibold underline"
-                  >
-                    Quitar foto
-                  </button>
-                )}
-              </div>
-              {siteTextsForm.heroImageUrl && (
-                <div className="relative w-full max-w-md aspect-[16/9] bg-black border border-surface-200 rounded-xl overflow-hidden shadow-sm">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={siteTextsForm.heroImageUrl}
-                    alt="Vista previa portada"
-                    className="w-full h-full object-contain object-center"
-                  />
-                  <span className="absolute bottom-2 left-2 bg-black/80 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
-                    Portada completa activa en vivo
-                  </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isUploadingSiteAsset === 'heroImageUrl' ? 'Subiendo...' : 'Subir portada PC'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleUploadSiteImage('heroImageUrl', e)}
+                    />
+                  </label>
+                  {siteTextsForm.heroImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSiteImage('heroImageUrl')}
+                      className="px-3 py-2 text-xs text-red-600 hover:text-red-700 font-semibold underline"
+                    >
+                      Quitar
+                    </button>
+                  )}
                 </div>
-              )}
-              <input
-                type="text"
-                placeholder="URL de foto de portada (https://...)"
-                value={siteTextsForm.heroImageUrl || ''}
-                onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroImageUrl: e.target.value })}
-                className="w-full px-3.5 py-2 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
-              />
+                {siteTextsForm.heroImageUrl && (
+                  <div className="relative w-full aspect-[16/9] bg-black border border-surface-200 rounded-xl overflow-hidden shadow-sm">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={siteTextsForm.heroImageUrl}
+                      alt="Vista previa portada PC"
+                      className="w-full h-full object-cover object-top"
+                    />
+                    <span className="absolute bottom-2 left-2 bg-black/80 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                      PC / Laptop activo
+                    </span>
+                  </div>
+                )}
+                <input
+                  type="text"
+                  placeholder="URL foto portada PC (https://...)"
+                  value={siteTextsForm.heroImageUrl || ''}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroImageUrl: e.target.value })}
+                  className="w-full px-3.5 py-2 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
+                />
+              </div>
+
+              {/* Foto Móvil / Celular (Vertical estilo Kadenkas) */}
+              <div className="space-y-3">
+                <label className="block font-bold text-black uppercase tracking-wider">
+                  Foto Portada Celular (Vertical 9:16 o 4:5 — opcional)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold cursor-pointer hover:bg-surface-800 transition inline-flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isUploadingSiteAsset === 'heroMobileImageUrl' ? 'Subiendo...' : 'Subir portada Celular'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleUploadSiteImage('heroMobileImageUrl', e)}
+                    />
+                  </label>
+                  {siteTextsForm.heroMobileImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSiteImage('heroMobileImageUrl')}
+                      className="px-3 py-2 text-xs text-red-600 hover:text-red-700 font-semibold underline"
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+                {siteTextsForm.heroMobileImageUrl ? (
+                  <div className="relative w-40 aspect-[9/14] bg-black border border-surface-200 rounded-xl overflow-hidden shadow-sm">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={siteTextsForm.heroMobileImageUrl}
+                      alt="Vista previa portada móvil"
+                      className="w-full h-full object-cover object-top"
+                    />
+                    <span className="absolute bottom-2 left-2 bg-black/80 text-white text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">
+                      Celular activo
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-surface-600 leading-relaxed bg-surface-50 border border-dashed border-surface-300 rounded-xl p-3">
+                    Si lo dejas vacío, en celular se adaptará la portada PC a pantalla completa. Para el encuadre ideal en móvil, sube una foto vertical.
+                  </p>
+                )}
+                <input
+                  type="text"
+                  placeholder="URL foto portada Celular (https://...)"
+                  value={siteTextsForm.heroMobileImageUrl || ''}
+                  onChange={(e) => setSiteTextsForm({ ...siteTextsForm, heroMobileImageUrl: e.target.value })}
+                  className="w-full px-3.5 py-2 bg-surface-50 border border-surface-300 rounded-xl focus:outline-none focus:border-black font-mono text-[11px]"
+                />
+              </div>
             </div>
           </div>
 
