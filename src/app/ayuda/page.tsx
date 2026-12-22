@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 import { DEFAULT_FAQ_ITEMS } from '@/lib/default-policies';
+import { SizeGuideTable } from '@/components/SizeGuideTable';
 
 export default function AyudaPage() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -64,36 +65,9 @@ export default function AyudaPage() {
         })}
       </section>
 
-      {/* Guía de Tallas Completa (XS 34/36 a XXL 44/46) */}
+      {/* Guía de Tallas Oficial HACHIKO (XS 34–36 a XXL 44–46/48) */}
       <section id="tallas" className="mb-16 scroll-mt-24">
-        <h2 className="text-2xl font-serif font-medium text-black mb-2">
-          Guía de Tallas (cm)
-        </h2>
-        <p className="text-xs text-surface-600 mb-5 leading-relaxed">
-          Equivalencias y medidas corporales de referencia en centímetros. Si estás entre dos tallas, escríbenos y te orientamos según la prenda.
-        </p>
-
-        <div className="border border-surface-200 bg-ivory px-5 py-3 overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="border-b border-surface-300 text-[10px] uppercase tracking-[0.18em] text-black">
-              <tr>
-                <th className="py-3 pr-4 font-semibold">Talla</th>
-                <th className="py-3 px-4 font-semibold">Equivalencia</th>
-                <th className="py-3 px-4 font-semibold">Busto</th>
-                <th className="py-3 px-4 font-semibold">Cintura</th>
-                <th className="py-3 pl-4 font-semibold">Cadera</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-200 text-black">
-              <tr><td className="py-3 pr-4 font-semibold">XS</td><td className="py-3 px-4">34/36</td><td className="py-3 px-4">80 – 84</td><td className="py-3 px-4">60 – 64</td><td className="py-3 pl-4">88 – 92</td></tr>
-              <tr><td className="py-3 pr-4 font-semibold">S</td><td className="py-3 px-4">36/38</td><td className="py-3 px-4">85 – 89</td><td className="py-3 px-4">65 – 69</td><td className="py-3 pl-4">93 – 97</td></tr>
-              <tr><td className="py-3 pr-4 font-semibold">M</td><td className="py-3 px-4">38/40</td><td className="py-3 px-4">90 – 95</td><td className="py-3 px-4">70 – 75</td><td className="py-3 pl-4">98 – 103</td></tr>
-              <tr><td className="py-3 pr-4 font-semibold">L</td><td className="py-3 px-4">40/42</td><td className="py-3 px-4">96 – 102</td><td className="py-3 px-4">76 – 82</td><td className="py-3 pl-4">104 – 110</td></tr>
-              <tr><td className="py-3 pr-4 font-semibold">XL</td><td className="py-3 px-4">42/44</td><td className="py-3 px-4">103 – 110</td><td className="py-3 px-4">83 – 90</td><td className="py-3 pl-4">111 – 118</td></tr>
-              <tr><td className="py-3 pr-4 font-semibold">XXL</td><td className="py-3 px-4">44/46</td><td className="py-3 px-4">111 – 118</td><td className="py-3 px-4">91 – 98</td><td className="py-3 pl-4">119 – 126</td></tr>
-            </tbody>
-          </table>
-        </div>
+        <SizeGuideTable whatsappNumber={whatsapp} />
       </section>
 
       {/* Direct Contact Box */}

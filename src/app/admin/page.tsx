@@ -6,6 +6,8 @@ import Image from 'next/image';
 import { Order, Product, SiteTexts, Review } from '@/types';
 import { formatCLP } from '@/lib/formatters';
 import { parseInstagramPostUrl } from '@/lib/instagram';
+import { HACHIKO_FIXED_COLORS, COLOR_GROUPS, normalizeProductColors } from '@/data/colors';
+import { HACHIKO_ADMIN_SIZES, HACHIKO_STANDARD_SIZES } from '@/data/size-guide';
 import { useSiteTexts, useRefreshSiteTexts } from '@/context/SiteTextsContext';
 import {
   ArrowLeft,
@@ -158,8 +160,6 @@ export default function AdminPage() {
   });
 
   const [newImageUrl, setNewImageUrl] = useState('');
-  const [newColorName, setNewColorName] = useState('');
-  const [newColorHex, setNewColorHex] = useState('#0A0A0A');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -851,7 +851,7 @@ export default function AdminPage() {
       price: '',
       originalPrice: '',
       images: [],
-      sizes: ['XS', 'S', 'M', 'L'],
+      sizes: [...HACHIKO_STANDARD_SIZES],
       colors: [{ name: 'Negro', hex: '#0A0A0A' }],
       description: '',
       details: '',
@@ -863,7 +863,7 @@ export default function AdminPage() {
     setIsProductModalOpen(true);
   };
 
-  // Open modal to edit product
+  // Open modal to edit product (automatically normalizes legacy colors into fixed palette)
   const handleOpenEditProduct = (prod: Product) => {
     setEditingProduct(prod);
     setProductForm({
@@ -873,8 +873,8 @@ export default function AdminPage() {
       price: prod.price.toString(),
       originalPrice: prod.originalPrice ? prod.originalPrice.toString() : '',
       images: prod.images || [],
-      sizes: prod.sizes || ['S', 'M', 'L'],
-      colors: prod.colors?.length > 0 ? prod.colors : [{ name: 'Negro', hex: '#0A0A0A' }],
+      sizes: prod.sizes || [...HACHIKO_STANDARD_SIZES],
+      colors: normalizeProductColors(prod.colors),
       description: prod.description || '',
       details: prod.details ? prod.details.join('\n') : '',
       isBestSeller: Boolean(prod.isBestSeller),
@@ -942,21 +942,25 @@ export default function AdminPage() {
     }));
   };
 
-  const handleAddColor = () => {
-    const name = newColorName.trim();
-    if (!name) return;
-    setProductForm((prev) => ({
-      ...prev,
-      colors: [...prev.colors, { name, hex: newColorHex }],
-    }));
-    setNewColorName('');
+  const handleToggleFixedColor = (color: { name: string; hex: string }) => {
+    setProductForm((prev) => {
+      const exists = prev.colors.some((c) => c.name === color.name);
+      if (exists) {
+        if (prev.colors.length <= 1) return prev; // Keep at least 1 color selected
+        return { ...prev, colors: prev.colors.filter((c) => c.name !== color.name) };
+      }
+      return { ...prev, colors: [...prev.colors, { name: color.name, hex: color.hex }] };
+    });
   };
 
   const handleRemoveColor = (idx: number) => {
-    setProductForm((prev) => ({
-      ...prev,
-      colors: prev.colors.filter((_, i) => i !== idx),
-    }));
+    setProductForm((prev) => {
+      if (prev.colors.length <= 1) return prev;
+      return {
+        ...prev,
+        colors: prev.colors.filter((_, i) => i !== idx),
+      };
+    });
   };
 
   // Save product (Create or Edit)
@@ -1422,9 +1426,28 @@ export default function AdminPage() {
                             </div>
                             <div>
                               <h4 className="font-bold text-black uppercase tracking-wide">{prod.name}</h4>
-                              <p className="text-[11px] text-surface-400">
-                                {prod.images.length} foto{prod.images.length !== 1 ? 's' : ''}
-                              </p>
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                <span className="text-[11px] text-surface-400">
+                                  {prod.images.length} foto{prod.images.length !== 1 ? 's' : ''}
+                                </span>
+                                {prod.colors?.length > 0 && (
+                                  <span className="inline-flex items-center gap-1 ml-1">
+                                    {prod.colors.slice(0, 6).map((c) => (
+                                      <span
+                                        key={c.name}
+                                        title={c.name}
+                                        className="w-3 h-3 rounded-full border border-surface-300 inline-block"
+                                        style={{ backgroundColor: c.hex }}
+                                      />
+                                    ))}
+                                    {prod.colors.length > 6 && (
+                                      <span className="text-[10px] text-surface-500 font-semibold">
+                                        +{prod.colors.length - 6}
+                                      </span>
+                                    )}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -3158,18 +3181,30 @@ export default function AdminPage() {
                 )}
               </div>
 
-              {/* Sizes selection */}
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+              {/* Official Hachiko Sizes Selection */}
+              <div className="p-4 bg-surface-50 rounded-2xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="block font-bold text-black uppercase tracking-wider">
-                    Tallas Disponibles
+                    Tallas Disponibles (Sistema Oficial HACHIKO)
                   </label>
-                  <span className="text-[10px] text-surface-600">
-                    XS 34/36 · S 36/38 · M 38/40 · L 40/42 · XL 42/44 · XXL 44/46
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProductForm((prev) => ({
+                        ...prev,
+                        sizes: [...HACHIKO_STANDARD_SIZES],
+                      }))
+                    }
+                    className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 bg-white hover:bg-black hover:text-white border border-surface-300 rounded-full text-black transition"
+                  >
+                    Seleccionar XS a XXL
+                  </button>
                 </div>
-                <div className="flex gap-2 flex-wrap">
-                  {['Única', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '34', '36', '38', '40', '42', '44', '46'].map((sz) => {
+                <p className="text-[10px] text-surface-600">
+                  XS (34–36) · S (36–38) · M (38–40) · L (40–42) · XL (42–44) · XXL (44–46/48)
+                </p>
+                <div className="flex gap-2 flex-wrap pt-0.5">
+                  {HACHIKO_ADMIN_SIZES.map((sz) => {
                     const isSelected = productForm.sizes.includes(sz);
                     return (
                       <button
@@ -3181,8 +3216,10 @@ export default function AdminPage() {
                             sizes: isSelected ? prev.sizes.filter((s) => s !== sz) : [...prev.sizes, sz],
                           }));
                         }}
-                        className={`px-3 py-1 rounded-full text-xs font-bold transition ${
-                          isSelected ? 'bg-black text-white shadow' : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
+                          isSelected
+                            ? 'bg-black text-white shadow'
+                            : 'bg-white border border-surface-300 text-black hover:border-black'
                         }`}
                       >
                         {sz}
@@ -3192,19 +3229,26 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              {/* Colors */}
-              <div className="p-4 bg-surface-50 rounded-2xl space-y-2.5">
-                <label className="block font-bold text-black uppercase tracking-wider">
-                  Colores Disponibles
-                </label>
-                <div className="flex flex-wrap gap-2">
+              {/* Fixed Hachiko Color Palette Selector */}
+              <div className="p-4 bg-surface-50 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="block font-bold text-black uppercase tracking-wider">
+                    Colores Disponibles — Paleta Fija ({productForm.colors.length})
+                  </label>
+                  <span className="text-[10px] text-surface-600">
+                    Toca para activar o quitar (sin buscar códigos)
+                  </span>
+                </div>
+
+                {/* Selected Colors Summary */}
+                <div className="flex flex-wrap gap-1.5 pb-2 border-b border-surface-200">
                   {productForm.colors.map((c, idx) => (
                     <span
                       key={`${c.name}-${idx}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-surface-200 rounded-full text-xs font-medium"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-black text-white rounded-full text-[11px] font-semibold"
                     >
                       <span
-                        className="w-3 h-3 rounded-full border border-surface-300"
+                        className="w-3 h-3 rounded-full border border-white/50 flex-shrink-0"
                         style={{ backgroundColor: c.hex }}
                       />
                       <span>{c.name}</span>
@@ -3212,7 +3256,8 @@ export default function AdminPage() {
                         <button
                           type="button"
                           onClick={() => handleRemoveColor(idx)}
-                          className="text-surface-400 hover:text-red-600 ml-0.5"
+                          className="text-white/70 hover:text-red-400 ml-0.5"
+                          title={`Quitar ${c.name}`}
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -3220,27 +3265,47 @@ export default function AdminPage() {
                     </span>
                   ))}
                 </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <input
-                    type="color"
-                    value={newColorHex}
-                    onChange={(e) => setNewColorHex(e.target.value)}
-                    className="w-9 h-9 rounded-lg cursor-pointer border border-surface-300 bg-white p-0.5"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Nombre del color (ej: Rojo Carmesí)"
-                    value={newColorName}
-                    onChange={(e) => setNewColorName(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-white border border-surface-300 rounded-xl text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddColor}
-                    className="px-3.5 py-2 bg-black text-white rounded-xl font-bold text-xs hover:bg-red-600 transition"
-                  >
-                    + Color
-                  </button>
+
+                {/* Grouped Fixed Palette Chips */}
+                <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                  {COLOR_GROUPS.map((groupName) => {
+                    const groupColors = HACHIKO_FIXED_COLORS.filter((c) => c.group === groupName);
+                    return (
+                      <div key={groupName} className="space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-surface-500">
+                          {groupName}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {groupColors.map((color) => {
+                            const isSelected = productForm.colors.some(
+                              (c) => c.name === color.name
+                            );
+                            return (
+                              <button
+                                key={color.id}
+                                type="button"
+                                onClick={() => handleToggleFixedColor(color)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border transition ${
+                                  isSelected
+                                    ? 'bg-black text-white border-black shadow-sm'
+                                    : 'bg-white text-black border-surface-300 hover:border-black'
+                                }`}
+                              >
+                                <span
+                                  className={`w-3.5 h-3.5 rounded-full border flex-shrink-0 ${
+                                    isSelected ? 'border-white/60' : 'border-surface-300'
+                                  }`}
+                                  style={{ backgroundColor: color.hex }}
+                                />
+                                <span>{color.name}</span>
+                                {isSelected && <Check className="w-3 h-3 text-white flex-shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

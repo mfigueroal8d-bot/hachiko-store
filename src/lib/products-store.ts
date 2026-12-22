@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { Product } from '@/types';
 import { CATEGORIES as DEFAULT_CATEGORIES } from '@/data/products';
+import { normalizeProductColors } from '@/data/colors';
 import { getSupabaseAdmin } from './supabase';
 
 export interface CategoryItem {
@@ -37,6 +38,8 @@ function ensureLocalFiles() {
 
 /** Convert DB row → Product (camelCase) */
 function rowToProduct(row: any): Product {
+  const parsedColors =
+    typeof row.colors === 'string' ? JSON.parse(row.colors) : row.colors || [];
   return {
     id: row.id,
     name: row.name,
@@ -47,7 +50,7 @@ function rowToProduct(row: any): Product {
     categoryLabel: row.category_label,
     images: row.images || [],
     sizes: row.sizes || [],
-    colors: typeof row.colors === 'string' ? JSON.parse(row.colors) : row.colors || [],
+    colors: normalizeProductColors(parsedColors),
     description: row.description || '',
     details: row.details || [],
     careInstructions: row.care_instructions || [],
@@ -132,20 +135,25 @@ export async function getProductById(id: string): Promise<Product | null> {
 
 export async function saveProduct(product: Product): Promise<Product> {
   const supabase = getSupabaseAdmin();
+  const normalizedProduct: Product = {
+    ...product,
+    colors: normalizeProductColors(product.colors),
+  };
+
   if (!supabase) {
     ensureLocalFiles();
     const products = await getStoreProducts();
-    const idx = products.findIndex((p) => p.id === product.id);
+    const idx = products.findIndex((p) => p.id === normalizedProduct.id);
     if (idx >= 0) {
-      products[idx] = product;
+      products[idx] = normalizedProduct;
     } else {
-      products.unshift(product);
+      products.unshift(normalizedProduct);
     }
     fs.writeFileSync(PRODUCTS_FILE, JSON.stringify(products, null, 2), 'utf-8');
-    return product;
+    return normalizedProduct;
   }
 
-  const row = productToRow(product);
+  const row = productToRow(normalizedProduct);
   const { data, error } = await supabase
     .from('products')
     .upsert(row, { onConflict: 'id' })

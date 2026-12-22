@@ -6,6 +6,8 @@ import { useCart } from '@/context/CartContext';
 import { useSiteTexts } from '@/context/SiteTextsContext';
 import { formatCLP, getInstallments } from '@/lib/formatters';
 import { compressImageForUpload } from '@/lib/client-image';
+import { SizeGuideTable } from '@/components/SizeGuideTable';
+import { getSizeJeansEquivalence } from '@/data/size-guide';
 import { Review, ReviewFit } from '@/types';
 import {
   X,
@@ -344,14 +346,20 @@ export function ProductQuickViewModal() {
                 <div className="mb-6">
                   <div className="flex items-center justify-between mb-2.5">
                     <label className="text-[10px] uppercase tracking-[0.2em] text-surface-500">
-                      Talla: <span className="text-black">{currentSize}</span>
+                      Talla:{' '}
+                      <span className="text-black font-semibold">{currentSize}</span>
+                      {getSizeJeansEquivalence(currentSize) && (
+                        <span className="text-surface-500 normal-case tracking-normal ml-1.5">
+                          ({getSizeJeansEquivalence(currentSize)})
+                        </span>
+                      )}
                     </label>
                     <button
                       type="button"
                       onClick={() => setIsSizeGuideOpen(true)}
-                      className="text-[11px] text-surface-500 hover:text-black flex items-center gap-1 underline underline-offset-4 transition"
+                      className="text-[11px] text-black hover:opacity-70 flex items-center gap-1 underline underline-offset-4 transition font-medium"
                     >
-                      <Ruler className="w-3 h-3" strokeWidth={1.5} />
+                      <Ruler className="w-3 h-3" strokeWidth={1.75} />
                       <span>Guía de tallas</span>
                     </button>
                   </div>
@@ -361,9 +369,10 @@ export function ProductQuickViewModal() {
                         key={s}
                         type="button"
                         onClick={() => setSelectedSize(s)}
+                        title={getSizeJeansEquivalence(s) || s}
                         className={`min-w-[42px] h-10 px-3 text-xs border transition ${
                           currentSize === s
-                            ? 'bg-black text-white border-black'
+                            ? 'bg-black text-white border-black font-semibold'
                             : 'bg-white text-black border-surface-300 hover:border-black'
                         }`}
                       >
@@ -948,54 +957,28 @@ export function ProductQuickViewModal() {
         </div>
       )}
 
-      {/* Minimal Size Guide Modal */}
+      {/* Official Hachiko Size Guide Modal */}
       {isSizeGuideOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70">
-          <div className="bg-white max-w-lg w-full p-6 sm:p-8 border border-surface-200 shadow-2xl relative animate-fade-in">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/75 overflow-y-auto"
+          onClick={() => setIsSizeGuideOpen(false)}
+        >
+          <div
+            className="relative max-w-xl w-full max-h-[92dvh] overflow-y-auto shadow-2xl animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
+              type="button"
               onClick={() => setIsSizeGuideOpen(false)}
-              className="absolute top-4 right-4 p-1.5 text-surface-400 hover:text-black"
+              className="absolute top-3 right-3 z-10 p-2 bg-white/90 hover:bg-black hover:text-white text-black transition"
+              aria-label="Cerrar guía de tallas"
             >
-              <X className="w-4 h-4" strokeWidth={1.5} />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
-            <p className="text-[10px] uppercase tracking-[0.22em] text-surface-500 mb-1">
-              Referencia en centímetros
-            </p>
-            <h3 className="text-2xl font-serif font-light text-black mb-5">
-              Guía de Tallas
-            </h3>
-
-            <table className="w-full text-xs text-left">
-              <thead className="border-b border-surface-200 text-[10px] uppercase tracking-[0.16em] text-surface-500">
-                <tr>
-                  <th className="py-2.5 pr-3 font-medium">Talla</th>
-                  <th className="py-2.5 px-3 font-medium">Busto (cm)</th>
-                  <th className="py-2.5 px-3 font-medium">Cintura (cm)</th>
-                  <th className="py-2.5 pl-3 font-medium">Cadera (cm)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-100 text-black">
-                <tr><td className="py-2.5 pr-3 font-semibold text-black">XS (34/36)</td><td className="py-2.5 px-3">80 – 84</td><td className="py-2.5 px-3">60 – 64</td><td className="py-2.5 pl-3">88 – 92</td></tr>
-                <tr><td className="py-2.5 pr-3 font-semibold text-black">S (36/38)</td><td className="py-2.5 px-3">85 – 89</td><td className="py-2.5 px-3">65 – 69</td><td className="py-2.5 pl-3">93 – 97</td></tr>
-                <tr><td className="py-2.5 pr-3 font-semibold text-black">M (38/40)</td><td className="py-2.5 px-3">90 – 95</td><td className="py-2.5 px-3">70 – 75</td><td className="py-2.5 pl-3">98 – 103</td></tr>
-                <tr><td className="py-2.5 pr-3 font-semibold text-black">L (40/42)</td><td className="py-2.5 px-3">96 – 102</td><td className="py-2.5 px-3">76 – 82</td><td className="py-2.5 pl-3">104 – 110</td></tr>
-                <tr><td className="py-2.5 pr-3 font-semibold text-black">XL (42/44)</td><td className="py-2.5 px-3">103 – 110</td><td className="py-2.5 px-3">83 – 90</td><td className="py-2.5 pl-3">111 – 118</td></tr>
-                <tr><td className="py-2.5 pr-3 font-semibold text-black">XXL (44/46)</td><td className="py-2.5 px-3">111 – 118</td><td className="py-2.5 px-3">91 – 98</td><td className="py-2.5 pl-3">119 – 126</td></tr>
-              </tbody>
-            </table>
-
-            <p className="mt-5 pt-4 border-t border-surface-200 text-[11px] text-surface-500 font-light">
-              ¿Dudas con tu talla? Escríbenos por{' '}
-              <a
-                href={`https://wa.me/${t.whatsappNumber || '56976689003'}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-black underline underline-offset-4"
-              >
-                WhatsApp
-              </a>{' '}
-              y te ayudamos a elegir.
-            </p>
+            <SizeGuideTable
+              compact
+              whatsappNumber={t.whatsappNumber || '56976689003'}
+            />
           </div>
         </div>
       )}

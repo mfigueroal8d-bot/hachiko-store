@@ -6,6 +6,7 @@ import {
   deleteProduct,
 } from '@/lib/products-store';
 import { Product } from '@/types';
+import { normalizeProductColors } from '@/data/colors';
 import { sanitizeString, sanitizeUrl } from '@/lib/security/sanitize';
 import { isAdminRequest } from '@/lib/security/auth';
 
@@ -49,14 +50,7 @@ export async function POST(req: NextRequest) {
       ? product.images.map((img) => sanitizeUrl(img, 600)).filter(Boolean)
       : [];
 
-    const cleanColors = Array.isArray(product.colors)
-      ? product.colors
-          .map((c) => ({
-            name: sanitizeString(c?.name, 40),
-            hex: /^#[0-9A-Fa-f]{3,6}$/.test(c?.hex || '') ? c.hex : '#000000',
-          }))
-          .filter((c) => c.name.length > 0)
-      : [];
+    const cleanColors = normalizeProductColors(product.colors);
 
     const parsedOriginal = product.originalPrice
       ? Math.max(0, Math.round(Number(product.originalPrice)))
