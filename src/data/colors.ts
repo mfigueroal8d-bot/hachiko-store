@@ -94,15 +94,60 @@ export function matchFixedColor(name: string): FixedColorItem | null {
 }
 
 /**
- * Normalizes a product's color array (old or new) against the fixed Hachiko palette,
- * unifying hex codes, fixing typos/gender variants (e.g. "Blanca" -> "Blanco",
- * or "Blanco" saved with wrong red hex -> "#FFFFFF"), and deduplicating cleanly.
+ * Normalizes a list of owner-defined custom colors added to the fixed palette.
+ * Deduplicates against both the base fixed palette and itself.
+ */
+export function sanitizeCustomColors(raw: unknown): ProductColorOption[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: ProductColorOption[] = [];
+
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rawName = String((item as { name?: unknown }).name || '')
+      .replace(/<[^>]*>/g, '')
+      .trim()
+      .slice(0, 40);
+    const rawHex = String((item as { hex?: unknown }).hex || '').trim();
+    if (!rawName) continue;
+
+    // Skip if it already matches a built-in fixed color
+    if (matchFixedColor(rawName)) continue;
+
+    const key = normalizeKey(rawName);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    result.push({
+      name: rawName,
+      hex: /^#[0-9A-Fa-f]{6}$/.test(rawHex)
+        ? rawHex.toUpperCase()
+        : /^#[0-9A-Fa-f]{3}$/.test(rawHex)
+        ? rawHex.toUpperCase()
+        : '#0A0A0A',
+    });
+    if (result.length >= 80) break;
+  }
+
+  return result;
+}
+
+/**
+ * Normalizes a product's color array (old or new) against both the fixed Hachiko palette
+ * and any owner-added persistent customColors, unifying hex codes, fixing typos/gender variants
+ * (e.g. "Blanca" -> "Blanco", or "Blanco" saved with wrong red hex -> "#FFFFFF"), and deduplicating cleanly.
  */
 export function normalizeProductColors(
-  colors: unknown
+  colors: unknown,
+  customColors: ProductColorOption[] = []
 ): ProductColorOption[] {
   if (!Array.isArray(colors)) {
     return [{ name: 'Negro', hex: '#0A0A0A' }];
+  }
+
+  const customLookup = new Map<string, ProductColorOption>();
+  for (const c of customColors) {
+    if (c?.name) customLookup.set(normalizeKey(c.name), c);
   }
 
   const seen = new Set<string>();
@@ -114,9 +159,12 @@ export function normalizeProductColors(
     const rawHex = String((item as { hex?: unknown }).hex || '').trim();
     if (!rawName) continue;
 
-    const matched = matchFixedColor(rawName);
-    const canonical: ProductColorOption = matched
-      ? { name: matched.name, hex: matched.hex }
+    const matchedFixed = matchFixedColor(rawName);
+    const matchedCustom = !matchedFixed ? customLookup.get(normalizeKey(rawName)) : undefined;
+    const canonical: ProductColorOption = matchedFixed
+      ? { name: matchedFixed.name, hex: matchedFixed.hex }
+      : matchedCustom
+      ? { name: matchedCustom.name, hex: matchedCustom.hex }
       : {
           name: rawName.slice(0, 40),
           hex: /^#[0-9A-Fa-f]{3,6}$/.test(rawHex) ? rawHex : '#0A0A0A',

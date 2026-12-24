@@ -7,6 +7,7 @@ import {
 } from '@/lib/products-store';
 import { Product } from '@/types';
 import { normalizeProductColors } from '@/data/colors';
+import { getSiteTexts } from '@/lib/site-texts';
 import { sanitizeString, sanitizeUrl } from '@/lib/security/sanitize';
 import { isAdminRequest } from '@/lib/security/auth';
 
@@ -42,7 +43,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const categories = await getStoreCategories();
+    const [categories, siteTexts] = await Promise.all([
+      getStoreCategories(),
+      getSiteTexts(),
+    ]);
     const categoryId = sanitizeString(product.category, 50);
     const matchedCat = categories.find((c) => c.id === categoryId);
 
@@ -50,7 +54,10 @@ export async function POST(req: NextRequest) {
       ? product.images.map((img) => sanitizeUrl(img, 600)).filter(Boolean)
       : [];
 
-    const cleanColors = normalizeProductColors(product.colors);
+    const cleanColors = normalizeProductColors(
+      product.colors,
+      siteTexts.customColors || []
+    );
 
     const parsedOriginal = product.originalPrice
       ? Math.max(0, Math.round(Number(product.originalPrice)))

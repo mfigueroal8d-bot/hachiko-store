@@ -59,6 +59,7 @@ export const DEFAULT_SITE_TEXTS: SiteTexts = {
   instagramImageLinks: {},
   instagramPosts: [],
   instagramPostVideos: {},
+  customColors: [],
   shippingPolicyText: DEFAULT_SHIPPING_POLICY_TEXT,
   returnsPolicyText: DEFAULT_RETURNS_POLICY_TEXT,
   faqItems: DEFAULT_FAQ_ITEMS,

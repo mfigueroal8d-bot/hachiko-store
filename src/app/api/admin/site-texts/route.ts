@@ -4,6 +4,7 @@ import { isAdminRequest } from '@/lib/security/auth';
 import { rateLimit } from '@/lib/security/rateLimit';
 import { sanitizeString, sanitizeUrl } from '@/lib/security/sanitize';
 import { parseInstagramPostUrl, sanitizeInstagramFeedUrl } from '@/lib/instagram';
+import { sanitizeCustomColors } from '@/data/colors';
 import { SiteTexts } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -141,6 +142,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const cleanCustomColors =
+      raw.customColors !== undefined
+        ? sanitizeCustomColors(raw.customColors)
+        : existing.customColors || [];
+
     const cleanShippingPolicy =
       raw.shippingPolicyText !== undefined
         ? sanitizeMultilineText(raw.shippingPolicyText, 12000)
@@ -203,6 +209,7 @@ export async function POST(req: NextRequest) {
       instagramImageLinks: cleanInstagramImageLinks,
       instagramPosts: cleanInstagramPosts,
       instagramPostVideos: cleanInstagramPostVideos,
+      customColors: cleanCustomColors,
       shippingPolicyText: cleanShippingPolicy,
       returnsPolicyText: cleanReturnsPolicy,
       faqItems: cleanFaqItems,
